@@ -7,8 +7,8 @@
 @media(prefers-color-scheme:dark){:root{--bg:#10141a;--card:#1a2029;--ink:#e8ecf1;--sub:#97a1ae;--acc:#3ec1b0;--ok:#4ade80;--ng:#f87171;--line:#2b3441}}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif}
-header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top));background:var(--card);border-bottom:1px solid var(--line)}
-header b{font-size:1.05rem}header small{color:var(--sub)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top));background:var(--card);border-bottom:1px solid var(--line)}
+header b{font-size:1.05rem;white-space:nowrap}.who{display:flex;align-items:center;gap:12px;min-width:0}.who small{color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who .link{padding:4px 0;white-space:nowrap}
 #msg{position:sticky;top:0;z-index:5;margin:0;padding:0 16px;color:var(--acc);font-size:.9rem;min-height:0}#msg:not(:empty){padding:8px 16px;background:var(--card);border-bottom:1px solid var(--line)}
 main{max-width:560px;margin:0 auto;padding:16px 16px calc(96px + env(safe-area-inset-bottom))}
 h2{font-size:1.1rem;margin:0 0 12px}
@@ -34,14 +34,14 @@ button{font:inherit;cursor:pointer}
 .okt{color:var(--ok);font-weight:700;margin:12px 0 4px}.ngt{color:var(--ng);font-weight:700;margin:12px 0 4px}
 .spk{border:0;background:none;font-size:1.3rem;padding:4px 8px}
 .score{font-size:2.6rem;font-weight:700;margin:8px 0}
-.wl{list-style:none;padding:0;margin:0}.wl li{padding:12px 0;border-bottom:1px solid var(--line)}
+.wl{list-style:none;padding:0;margin:0}.wl li{padding:12px 0;border-bottom:1px solid var(--line)}.bk{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:12px}.bk li{padding:14px 16px}.bk li:last-child{border-bottom:0}.w-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.w-en{font-size:1.15rem}.tag{font-size:.72rem;padding:0 8px;border:1px solid var(--line);border-radius:999px;color:var(--sub)}.stat{margin-left:auto;font-size:.8rem;color:var(--sub)}.w-ja{margin:4px 0 2px;line-height:1.55}.w-act{display:flex;justify-content:flex-end}.spk{display:inline-flex;align-items:center;color:var(--acc)}
 .badge{font-size:.75rem;color:var(--sub);margin-left:6px}.ex{color:var(--sub);font-size:.9rem}
 .row{display:flex;gap:8px}.row>*{flex:1}
 #tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 #tabs button{flex:1;min-height:56px;border:0;background:none;color:var(--sub);font-weight:600}
 #tabs button.on{color:var(--acc);box-shadow:inset 0 3px 0 var(--acc)}
 </style></head><body>
-<header><b>マイ単語帳クイズ</b><span><small id="who"></small> <button class="link" id="logout" hidden>ログアウト</button></span></header>
+<header><b>マイ単語帳クイズ</b><div class="who"><small id="who"></small><button class="link" id="logout" hidden>ログアウト</button></div></header>
 <p id="msg" role="status"></p>
 
 <main id="auth" hidden><div class="card">
@@ -69,13 +69,14 @@ button{font:inherit;cursor:pointer}
   <section id="v-result" hidden></section>
   <section id="v-book" hidden>
     <div class="row"><input id="b-q" type="text" placeholder="検索(英語・日本語)" aria-label="検索"><select id="b-sort" aria-label="並び替え"><option value="new">追加順</option><option value="abc">アルファベット順</option><option value="weak">苦手順</option></select></div>
-    <ul class="wl card" id="list" style="margin-top:12px"></ul>
+    <ul class="wl bk" id="list"></ul>
   </section>
   <section id="v-add" hidden><div class="card"><h2>単語を追加</h2>
-    <label for="words">1行に1単語。改行すると別の単語として登録します</label>
-    <textarea id="words" placeholder="increase&#10;improve&#10;reduce"></textarea>
-    <button class="pri" id="add">Weblioで調べて追加</button>
-    <p class="hint">登録済みの単語は自動でスキップします。</p>
+    <label for="words">1行に1単語。訳も書くと、Weblioを使わずそのまま登録します</label>
+    <textarea id="words" placeholder="increase&#10;improve 改善する&#10;reduce 動詞 減らす、削減する"></textarea>
+    <label class="chk"><input type="checkbox" id="overwrite">登録済みの単語も上書きする(取り直し・訳の修正)</label>
+    <button class="pri" id="add">追加する</button>
+    <p class="hint">例: <code>improve 改善する、良くなる</code>(単語と訳をスペースかカンマで区切る)。品詞を付けるなら訳の前に「動詞」「名詞」など。訳が無い行はWeblioで調べます。登録済みの単語は、上書きにチェックしない限りスキップします。</p>
   </div></section>
 </main>
 <nav id="tabs" hidden><button data-tab="study">学習</button><button data-tab="book">単語帳</button><button data-tab="add">追加</button></nav>
