@@ -5,7 +5,7 @@ const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelect
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const shuffle = (a) => [...a].sort(() => Math.random() - 0.5);
 const ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>';
-const msg = (t) => ($("#msg").textContent = t || "");
+const msg = (t, ms) => { $("#msg").textContent = t || ""; clearTimeout(msg.t); if (ms) msg.t = setTimeout(() => ($("#msg").textContent = ""), ms); };
 const say = (t) => { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "en-US"; speechSynthesis.speak(u); } catch {} };
 if (!SUPABASE_URL) msg("web/config.js に Supabase の URL と鍵を設定してください。");
 const sb = createClient(SUPABASE_URL || "http://localhost", SUPABASE_ANON_KEY || "x");
@@ -134,34 +134,45 @@ $("#list").onclick = async (e) => {
   await sb.from("words").delete().eq("id", id); words = words.filter((w) => w.id !== id); renderBook(); renderStudy();
 };
 
-// ---- 単語の追加(改行で区切る。訳も書いてあればWeblioを使わずそのまま登録) ----
+// ---- 単語の追加 ----
+// 英語だけの行 → Weblioで調べる。 訳つきの行(improve 改善する)や、英語の次の行に書いた日本語の行 → そのまま登録。
 const JA = /[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/;
+const POSW = "動詞句|句|代名詞|名詞|助動詞|動詞|形容詞|副詞|前置詞|接続詞|間投詞";
+const normPos = (p) => (p === "動詞句" ? "動詞" : p);
 const guessPos = (ja = "") => (/(する|[うくぐすつぬぶむる])$/.test(ja) ? "動詞" : /い$/.test(ja) ? "形容詞" : "名詞");
-function parseLine(line) {
-  const t = line.trim(); if (!t) return null;
-  const m = t.search(JA);
-  if (m < 0) return { word: t.toLowerCase() };
-  const word = t.slice(0, m).replace(/[\s,，、:：=＝]+$/, "").toLowerCase();
-  if (!word) return { bad: t };
-  let ja = t.slice(m).replace(/^[\s,，、:：=＝]+/, "");
-  const pm = ja.match(/^(代名詞|名詞|助動詞|動詞|形容詞|副詞|前置詞|接続詞|間投詞)[\s:：]*/);
-  if (pm) ja = ja.slice(pm[0].length);
-  const items = ja.split(/[、,，;；]\s*/).map((x) => x.trim()).filter(Boolean).slice(0, 3);
-  if (!items.length) return { word };
-  return { word, manual: { pos: pm ? pm[1] : guessPos(items[0]), short: items.join("、"), meaning: ja, examples: [] } };
+function senseOf(ja) { // 「動詞：〜を監視する」「改善する、良くなる」 → [{pos, ja}]
+  const pm = ja.match(new RegExp(`^(${POSW})[\\s:：]+`));
+  const pos = pm ? normPos(pm[1]) : "";
+  return (pm ? ja.slice(pm[0].length) : ja).split(/[、,，;；]\s*/).map((x) => x.trim()).filter(Boolean).map((x) => ({ pos: pos || guessPos(x), ja: x }));
 }
-async function addWords(lines, overwrite) {
-  const seen = new Set();
-  const entries = lines.map(parseLine).filter(Boolean);
-  const list = entries.filter((e) => e.word && !seen.has(e.word) && seen.add(e.word));
-  let ok = 0, skip = 0; const ng = entries.filter((e) => e.bad).map((e) => e.bad);
+function parseInput(text) {
+  const map = new Map(), bad = []; let cur = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const t = raw.trim(); if (!t) continue;
+    const m = t.search(JA);
+    if (m < 0) { const w = t.toLowerCase(); cur = map.get(w) || { word: w, senses: [] }; map.set(w, cur); continue; }
+    const w = t.slice(0, m).replace(/[\s,，、:：=＝]+$/, "").toLowerCase();
+    if (w) { cur = map.get(w) || { word: w, senses: [] }; map.set(w, cur); }
+    if (!cur) { bad.push(t); continue; }
+    cur.senses.push(...senseOf(t.slice(m).replace(/^[\s,，、:：=＝]+/, "")));
+  }
+  return { list: [...map.values()], bad };
+}
+function manualOf(e) {
+  const s = e.senses; if (!s.length) return null;
+  const g = new Map(); s.forEach((x) => g.set(x.pos, [...(g.get(x.pos) || []), x.ja]));
+  return { pos: s[0].pos, short: s.slice(0, 3).map((x) => x.ja).join("、"), meaning: [...g].map(([p, a]) => `${p}: ${a.join("、")}`).join(" / "), examples: [] };
+}
+async function addWords(text, overwrite) {
+  const { list, bad } = parseInput(text);
+  let ok = 0, skip = 0; const ng = [...bad];
   $("#add").disabled = true;
   for (const [i, e] of list.entries()) {
     const have = words.find((w) => w.word.toLowerCase() === e.word);
     if (have && !overwrite) { skip++; continue; }
-    let data = e.manual;
+    let data = manualOf(e);
     if (!data) {
-      msg(`Weblioで検索中… ${i + 1}/${list.length} ${e.word}`);
+      msg(`登録中… ${i + 1} / ${list.length}`);
       const r = await sb.functions.invoke("weblio", { body: { word: e.word } });
       if (r.error || r.data?.error) { ng.push(e.word); continue; }
       data = r.data; await new Promise((done) => setTimeout(done, 800));
@@ -170,9 +181,9 @@ async function addWords(lines, overwrite) {
     error ? ng.push(e.word) : ok++;
   }
   $("#add").disabled = false;
-  msg(`追加・更新 ${ok}件 / スキップ(登録済み) ${skip}件` + (ng.length ? ` / 失敗: ${ng.join(", ")}` : ""));
+  msg(ok ? `登録完了(${ok}件)` + (ng.length ? ` ・ 登録できなかった${ng.length}件は入力欄に残しました` : "") : ng.length ? `登録できなかった単語が${ng.length}件あります(入力欄に残しました)` : "新しく登録する単語はありませんでした(登録済み)", 5000);
   $("#words").value = ng.join("\n");
   const { data } = await sb.from("words").select("*").order("created_at", { ascending: false });
   if (data) words = data; renderStudy(); renderBook();
 }
-$("#add").onclick = () => addWords($("#words").value.split(/\r?\n/), $("#overwrite").checked);
+$("#add").onclick = () => addWords($("#words").value, $("#overwrite").checked);

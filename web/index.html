@@ -9,7 +9,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top));background:var(--card);border-bottom:1px solid var(--line)}
 header b{font-size:1.05rem;white-space:nowrap}.who{display:flex;align-items:center;gap:12px;min-width:0}.who small{color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who .link{padding:4px 0;white-space:nowrap}
-#msg{position:sticky;top:0;z-index:5;margin:0;padding:0 16px;color:var(--acc);font-size:.9rem;min-height:0}#msg:not(:empty){padding:8px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+#msg{position:sticky;top:0;z-index:5;margin:0;padding:0 16px;color:var(--acc);font-size:.9rem;min-height:0;max-height:4.5em;overflow:auto}#msg:not(:empty){padding:8px 16px;background:var(--card);border-bottom:1px solid var(--line)}
 main{max-width:560px;margin:0 auto;padding:16px 16px calc(96px + env(safe-area-inset-bottom))}
 h2{font-size:1.1rem;margin:0 0 12px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
@@ -37,7 +37,7 @@ button{font:inherit;cursor:pointer}
 .wl{list-style:none;padding:0;margin:0}.wl li{padding:12px 0;border-bottom:1px solid var(--line)}.bk{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:12px}.bk li{padding:14px 16px}.bk li:last-child{border-bottom:0}.w-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.w-en{font-size:1.15rem}.tag{font-size:.72rem;padding:0 8px;border:1px solid var(--line);border-radius:999px;color:var(--sub)}.stat{margin-left:auto;font-size:.8rem;color:var(--sub)}.w-ja{margin:4px 0 2px;line-height:1.55}.w-act{display:flex;justify-content:flex-end}.spk{display:inline-flex;align-items:center;color:var(--acc)}
 .badge{font-size:.75rem;color:var(--sub);margin-left:6px}.ex{color:var(--sub);font-size:.9rem}
 .row{display:flex;gap:8px}.row>*{flex:1}
-#tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+#tabs{z-index:10;position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 #tabs button{flex:1;min-height:56px;border:0;background:none;color:var(--sub);font-weight:600}
 #tabs button.on{color:var(--acc);box-shadow:inset 0 3px 0 var(--acc)}
 </style></head><body>
@@ -76,7 +76,7 @@ button{font:inherit;cursor:pointer}
     <textarea id="words" placeholder="increase&#10;improve 改善する&#10;reduce 動詞 減らす、削減する"></textarea>
     <label class="chk"><input type="checkbox" id="overwrite">登録済みの単語も上書きする(取り直し・訳の修正)</label>
     <button class="pri" id="add">追加する</button>
-    <p class="hint">例: <code>improve 改善する、良くなる</code>(単語と訳をスペースかカンマで区切る)。品詞を付けるなら訳の前に「動詞」「名詞」など。訳が無い行はWeblioで調べます。登録済みの単語は、上書きにチェックしない限りスキップします。</p>
+    <p class="hint">訳は同じ行に書いても(improve 改善する)、英語の次の行に日本語だけの行で書いても登録できます。「動詞：」「名詞：」など品詞を頭に付けられます。訳が無い単語はWeblioで調べます。登録済みの単語は、上書きにチェックしない限りスキップします。</p>
   </div></section>
 </main>
 <nav id="tabs" hidden><button data-tab="study">学習</button><button data-tab="book">単語帳</button><button data-tab="add">追加</button></nav>
