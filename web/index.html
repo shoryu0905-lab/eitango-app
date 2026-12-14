@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>マイ単語帳クイズ</title>
+<style>
+:root{--bg:#f7f5ef;--ink:#1d2433;--sub:#6b7280;--acc:#1f4fd8;--ok:#1a7f4b;--ng:#c0392b;--line:#d9d5c8}
+@media(prefers-color-scheme:dark){:root{--bg:#14171f;--ink:#e8e6df;--sub:#9aa1ad;--acc:#7a9bff;--line:#2c3140}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hiragino Sans","Yu Gothic",sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 60px}h1{font-size:1.4rem}h2{font-size:1.05rem;margin-top:32px}
+button,input,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:6px;padding:8px 12px;background:transparent}
+button{cursor:pointer;background:var(--acc);color:#fff;border:0}button.g{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+textarea{width:100%;min-height:90px}#list{padding:0;list-style:none}#list li{border-bottom:1px solid var(--line);padding:10px 0}
+small,.sub{color:var(--sub)}#quiz button{display:block;width:100%;margin:8px 0;text-align:left;background:transparent;color:var(--ink);border:1px solid var(--line)}
+#quiz .q{font-size:1.6rem;font-weight:700}#quiz .ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 18%,transparent)}
+#quiz .ng{border-color:var(--ng);background:color-mix(in srgb,var(--ng) 18%,transparent)}.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1>マイ単語帳クイズ</h1><p id="msg" class="sub" role="status"></p>
+
+<section id="auth" hidden>
+  <p>メールアドレスとパスワードでログインすると、単語が保存されます。</p>
+  <div class="row"><input id="email" type="email" placeholder="メールアドレス" autocomplete="email">
+  <input id="pass" type="password" placeholder="パスワード(6文字以上)" autocomplete="current-password"></div>
+  <div class="row"><button id="login">ログイン</button><button id="signup" class="g">新規登録</button></div>
+</section>
+
+<section id="app" hidden>
+  <div class="row"><span class="sub" id="who"></span><button id="logout" class="g">ログアウト</button></div>
+  <h2>単語を追加</h2>
+  <textarea id="words" placeholder="1行に1単語。改行すると別の単語として登録します"></textarea>
+  <div class="row"><button id="add">Weblioで調べて追加</button></div>
+  <p class="sub">登録済みの単語は自動でスキップされます。</p>
+
+  <h2>クイズ(4択)</h2>
+  <div class="row"><button id="qen">英語 → 日本語</button><button id="qja" class="g">日本語 → 英語</button></div>
+  <div id="quiz" aria-live="polite"></div>
+
+  <h2>単語帳(<span id="count">0</span>語)</h2><ul id="list"></ul>
+</section>
+<script type="module" src="app.js"></script>
+</main></body></html>
