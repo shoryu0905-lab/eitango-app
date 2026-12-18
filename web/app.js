@@ -4,22 +4,42 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const shuffle = (a) => [...a].sort(() => Math.random() - 0.5);
-const ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>';
+const ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>';
+const spkBtn = (t) => `<button class="spk" data-say="${esc(t)}" aria-label="発音">${ICON}</button>`;
+
+// ---- 表示用の整形(品詞ラベル・「〜の過去形」などの説明は表示しない) ----
+const POSL = /^(代名詞|名詞|助動詞|動詞句|動詞|形容詞|副詞|前置詞|接続詞|間投詞|句)[:：]\s*/;
+const INFL = /[A-Za-z][A-Za-z' -]*の(?:過去形|過去分詞|現在分詞|三人称単数現在形?|三人称単数形?|複数形|比較級|最上級)(?:[、,]?\s*または(?:過去形|過去分詞|現在分詞|複数形))*[。、,]?\s*/g;
+const clean = (t) => String(t || "").replace(INFL, "").replace(/^[\s:：、,。]+/, "").trim();
+const splitJa = (t) => String(t || "").split(/[、，,]\s*/).map((x) => x.trim()).filter(Boolean);
+const trim3 = (t) => splitJa(t).slice(0, 3).join("、"); // 訳は3つまで
+const sh = (w) => trim3(clean(w.short));
+const dispJa = (w) => {
+  const m = w.meaning || "";
+  if (m && m.length <= 80) { const p = m.split(" / ").map((g) => clean(g.replace(POSL, ""))).filter(Boolean); if (p.length) return p.join(" / "); }
+  return sh(w);
+};
+const tagsOf = (w) => { const t = [...new Set((w.meaning || "").split(" / ").map((g) => POSL.exec(g)?.[1]).filter(Boolean))]; return t.length ? t : w.pos ? [w.pos] : []; };
+const guessPos = (ja = "") => /(が|けれども|けれど|ので|のに)$/.test(ja) ? "接続詞" : /(する|た|[うくぐすつぬぶむる])$/.test(ja) ? "動詞" : /[いなの]$/.test(ja) ? "形容詞" : /に$/.test(ja) ? "副詞" : "名詞";
+const inferPos = (w) => w.pos || (/(過去形|過去分詞|現在分詞|三人称)/.test(w.short || "") ? "動詞" : guessPos(splitJa(clean(w.short))[0]));
+const isOld = (w) => !w.pos || splitJa(w.short).length > 3 || (w.meaning || "").length > 100 || /の(過去形|過去分詞|現在分詞|三人称単数|複数形|比較級|最上級)/.test(w.short || "");
+
 const msg = (t, ms) => { $("#msg").textContent = t || ""; clearTimeout(msg.t); if (ms) msg.t = setTimeout(() => ($("#msg").textContent = ""), ms); };
 const say = (t) => { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "en-US"; speechSynthesis.speak(u); } catch {} };
 if (!SUPABASE_URL) msg("web/config.js に Supabase の URL と鍵を設定してください。");
 const sb = createClient(SUPABASE_URL || "http://localhost", SUPABASE_ANON_KEY || "x");
+const save = (w) => sb.from("words").update({ correct: w.correct, wrong: w.wrong }).eq("id", w.id).then(() => {});
 
-let words = [], quiz = null;
-const DEF = { dir: "en", range: "all", count: "10", order: "weak", instant: true };
+let words = [], quiz = null, fc = null;
+const DEF = { dir: "en", range: "all", count: "10", order: "weak", instant: true, hide: true, front: "en", speak: true };
 let cfg = { ...DEF };
 try { cfg = { ...DEF, ...JSON.parse(localStorage.getItem("cfg") || "{}") }; } catch {}
 const saveCfg = () => { try { localStorage.setItem("cfg", JSON.stringify(cfg)); } catch {} };
 
 // ---- 画面切り替え ----
 function show(v) {
-  ["study", "quiz", "result", "book", "add"].forEach((x) => ($("#v-" + x).hidden = x !== v));
-  $("#tabs").hidden = v === "quiz";
+  ["study", "quiz", "card", "result", "book", "add"].forEach((x) => ($("#v-" + x).hidden = x !== v));
+  $("#tabs").hidden = v === "quiz" || v === "card";
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === v || (v === "result" && b.dataset.tab === "study")));
   window.scrollTo(0, 0);
 }
@@ -52,85 +72,163 @@ function renderStudy() {
   $("#n-all").textContent = words.length;
   $("#n-new").textContent = words.filter((w) => w.correct + w.wrong === 0).length;
   $("#n-weak").textContent = words.filter((w) => w.wrong > w.correct).length;
-  ["dir", "range", "count", "order"].forEach((k) => ($("#s-" + k).value = cfg[k]));
-  $("#s-instant").checked = cfg.instant;
+  ["dir", "range", "count", "order", "front"].forEach((k) => ($("#s-" + k).value = cfg[k]));
+  ["instant", "hide", "speak"].forEach((k) => ($("#s-" + k).checked = cfg[k]));
+  const old = words.filter(isOld);
+  $("#old-card").hidden = !old.length;
+  $("#old-info").textContent = `品詞が未設定、意味が多すぎる、または「〜の過去形」のような説明だけの単語が${old.length}件あります。Weblioで取り直すと、品詞つき・意味3つまでに整います(手入力した単語は対象外です)。`;
   const n = words.filter(inRange).length;
-  $("#s-info").textContent = words.length < 4 ? "4語以上登録すると学習できます(追加タブから登録)。" : n ? `この範囲の単語: ${n}語` : "この範囲に該当する単語がありません。範囲を変えてください。";
+  $("#s-info").textContent = !words.length ? "追加タブから単語を登録してください。" : n ? `この範囲の単語: ${n}語(4択は4語以上で開始できます)` : "この範囲に該当する単語がありません。範囲を変えてください。";
+  $("#start-card").disabled = !n;
   $("#start").disabled = words.length < 4 || !n;
 }
-["dir", "range", "count", "order"].forEach((k) => ($("#s-" + k).onchange = (e) => { cfg[k] = e.target.value; saveCfg(); renderStudy(); }));
-$("#s-instant").onchange = (e) => { cfg.instant = e.target.checked; saveCfg(); };
-$("#start").onclick = () => startQuiz(pool().map((w) => ({ w, dir: cfg.dir === "mix" ? (Math.random() < 0.5 ? "en" : "ja") : cfg.dir })));
+["dir", "range", "count", "order", "front"].forEach((k) => ($("#s-" + k).onchange = (e) => { cfg[k] = e.target.value; saveCfg(); renderStudy(); }));
+["instant", "hide", "speak"].forEach((k) => ($("#s-" + k).onchange = (e) => { cfg[k] = e.target.checked; saveCfg(); }));
+const pick = (key, val) => (val === "mix" ? (Math.random() < 0.5 ? "en" : "ja") : val);
+$("#start").onclick = () => startQuiz(pool().map((w) => ({ w, dir: pick("dir", cfg.dir) })));
+$("#start-card").onclick = () => startCards(pool().map((w) => ({ w, front: pick("front", cfg.front) })));
 
-// ---- クイズ ----
-function startQuiz(items) { quiz = { items, i: 0, score: 0, wrong: [], done: false }; show("quiz"); renderQ(); }
+// ---- 4択クイズ ----
+function startQuiz(items) { quiz = { items, i: 0, score: 0, wrong: [], done: false, fb: false }; show("quiz"); renderQ(); }
+const optsHtml = (it) => it.opts.map((o, i) => `<button class="opt" data-id="${o.id}"><kbd>${i + 1}</kbd>${esc(it.dir === "en" ? sh(o) : o.word)}</button>`).join("");
 function renderQ() {
   const it = quiz.items[quiz.i]; if (!it) return renderResult();
   const { w, dir } = it, en = dir === "en";
-  const cand = words.filter((x) => x.id !== w.id && x.short !== w.short);
-  const same = shuffle(cand.filter((x) => x.pos && x.pos === w.pos)); // 同じ品詞を優先
+  const cand = words.filter((x) => x.id !== w.id && sh(x) !== sh(w));
+  const same = shuffle(cand.filter((x) => inferPos(x) === inferPos(w))); // 同じ品詞を優先
   it.opts = shuffle([w, ...same.concat(shuffle(cand.filter((x) => !same.includes(x)))).slice(0, 3)]);
-  quiz.done = false;
+  quiz.done = false; quiz.fb = false; quiz.shown = !cfg.hide;
   $("#v-quiz").innerHTML = `<div class="top"><button class="link" data-act="abort">中断</button><span>${quiz.i + 1} / ${quiz.items.length}</span></div>
     <div class="bar"><i style="width:${(quiz.i / quiz.items.length) * 100}%"></i></div>
-    <p class="q">${esc(en ? w.word : w.short)}${en ? ` <button class="spk" data-say="${esc(w.word)}" aria-label="発音">${ICON}</button>` : ""}</p>
+    <p class="q">${esc(en ? w.word : sh(w))}${en ? " " + spkBtn(w.word) : ""}</p>
     <p class="hint">${en ? "意味を選んでください" : "英単語を選んでください"}</p>
-    ${it.opts.map((o, i) => `<button class="opt" data-id="${o.id}"><kbd>${i + 1}</kbd>${esc(en ? o.short : o.word)}</button>`).join("")}<div id="fb"></div>`;
+    <div id="opts">${quiz.shown ? optsHtml(it) : '<button class="pri" data-act="reveal">選択肢を表示する</button>'}</div>
+    <button class="sec" style="width:100%;margin-top:6px" data-act="idk">わからない</button><div id="fb"></div>`;
 }
-function choose(id) {
+function choose(id) { // id === null は「わからない」
   if (quiz.done) return; quiz.done = true;
-  const it = quiz.items[quiz.i], w = it.w, ok = id === w.id;
+  const it = quiz.items[quiz.i], w = it.w, ok = id === w.id, idk = id === null;
   ok ? (quiz.score++, w.correct++) : (quiz.wrong.push(it), w.wrong++);
-  sb.from("words").update({ correct: w.correct, wrong: w.wrong }).eq("id", w.id).then(() => {});
-  if (!cfg.instant) { quiz.i++; return renderQ(); }
+  save(w);
+  if (!cfg.instant && !idk) { quiz.i++; return renderQ(); }
+  if (!quiz.shown) { quiz.shown = true; $("#opts").innerHTML = optsHtml(it); }
+  $('[data-act="idk"]')?.remove();
   $$("#v-quiz .opt").forEach((b) => { b.disabled = true; if (b.dataset.id === w.id) b.classList.add("ok"); else if (b.dataset.id === id) b.classList.add("ng"); });
-  const ex = (w.examples || [])[0];
-  $("#fb").innerHTML = `<p class="${ok ? "okt" : "ngt"}">${ok ? "正解!" : "不正解"}</p><p><b>${esc(w.word)}</b> <button class="spk" data-say="${esc(w.word)}" aria-label="発音">${ICON}</button><br>${esc(w.short)}</p>
+  const ex = (w.examples || [])[0]; quiz.fb = true;
+  $("#fb").innerHTML = `<p class="${ok ? "okt" : "ngt"}">${ok ? "正解!" : idk ? "答えを確認しましょう" : "不正解"}</p><p><b>${esc(w.word)}</b> ${spkBtn(w.word)}<br>${esc(dispJa(w))}</p>
     ${ex ? `<p class="ex">${esc(ex.en)}<br>${esc(ex.ja)}</p>` : ""}<button class="pri" data-act="next">次へ(Enter)</button>`;
 }
 function next() { if (!quiz.done) return; quiz.i++; renderQ(); }
 function renderResult() {
   const n = quiz.items.length;
   $("#v-result").innerHTML = `<div class="card"><p class="hint">結果</p><p class="score">${quiz.score} / ${n}</p><p>正答率 ${Math.round((quiz.score / n) * 100)}%</p>
-    ${quiz.wrong.length ? `<h2 style="margin-top:20px">間違えた単語</h2><ul class="wl">${quiz.wrong.map((x) => `<li><b>${esc(x.w.word)}</b> <button class="spk" data-say="${esc(x.w.word)}" aria-label="発音">${ICON}</button><br>${esc(x.w.short)}</li>`).join("")}</ul>` : "<p>全問正解です!</p>"}</div>
+    ${quiz.wrong.length ? `<h2 style="margin-top:20px">間違えた・わからなかった単語</h2><ul class="wl">${quiz.wrong.map((x) => `<li><b>${esc(x.w.word)}</b> ${spkBtn(x.w.word)}<br>${esc(dispJa(x.w))}</li>`).join("")}</ul>` : "<p>全問正解です!</p>"}</div>
     ${quiz.wrong.length ? `<button class="pri" data-act="retry">間違えた問題だけをやり直す(${quiz.wrong.length}問)</button>` : ""}
-    <button class="pri" style="background:var(--card);color:var(--acc);border:1px solid var(--acc)" data-act="again">同じ設定でもう一度</button>
-    <button class="link" style="width:100%" data-act="back">設定に戻る</button>`;
+    <button class="sec" style="width:100%;margin-top:10px" data-act="again">同じ設定でもう一度</button><button class="link" style="width:100%" data-act="back">設定に戻る</button>`;
   show("result");
 }
+
+// ---- フラッシュカード(右スワイプ=わかる / 左スワイプ=わからない / タップで裏返す) ----
+function startCards(items) { fc = { items, i: 0, known: [], unknown: [], flipped: false, busy: false }; show("card"); renderCard(); }
+function renderCard() {
+  const it = fc.items[fc.i]; if (!it) return renderCardResult();
+  fc.flipped = false; fc.busy = false;
+  $("#v-card").innerHTML = `<div class="top"><button class="link" data-act="abort">中断</button><span>${fc.i + 1} / ${fc.items.length}</span></div>
+    <div class="bar"><i style="width:${(fc.i / fc.items.length) * 100}%"></i></div>
+    <div class="fcard" id="fcard"></div>
+    <p class="hint" style="text-align:center">タップで裏返す ・ 右へスワイプ=わかる ・ 左へスワイプ=わからない</p>
+    <div class="row"><button class="sec" data-act="unknown">← わからない</button><button class="pri" style="margin-top:0" data-act="know">わかる →</button></div>`;
+  paintCard();
+  if (cfg.speak && it.front === "en") say(it.w.word);
+}
+function paintCard() {
+  const it = fc.items[fc.i], w = it.w, side = fc.flipped ? (it.front === "en" ? "ja" : "en") : it.front, ex = (w.examples || [])[0];
+  $("#fcard").innerHTML = `<span class="side">${side === "en" ? "英語" : "日本語"}</span>` +
+    (side === "en" ? `<p class="fw">${esc(w.word)}</p>${spkBtn(w.word)}` : `<p class="fj">${esc(dispJa(w))}</p>`) +
+    (fc.flipped ? `<div>${tagsOf(w).map((t) => `<span class="tag">${esc(t)}</span>`).join(" ")}</div>${ex ? `<p class="ex">${esc(ex.en)}<br>${esc(ex.ja)}</p>` : ""}` : "");
+}
+function flipCard() {
+  if (!fc || fc.busy || !fc.items[fc.i]) return;
+  fc.flipped = !fc.flipped; paintCard();
+  const it = fc.items[fc.i]; if (cfg.speak && fc.flipped && it.front === "ja") say(it.w.word);
+}
+function markCard(known) {
+  if (!fc || fc.busy || !fc.items[fc.i]) return; fc.busy = true;
+  const it = fc.items[fc.i], w = it.w;
+  known ? (fc.known.push(it), w.correct++) : (fc.unknown.push(it), w.wrong++);
+  save(w); fc.i++; renderCard();
+}
+function renderCardResult() {
+  const n = fc.items.length, u = fc.unknown;
+  $("#v-result").innerHTML = `<div class="card"><p class="hint">フラッシュカードの結果</p><p class="score">${fc.known.length} / ${n}</p><p>わかった ${fc.known.length}枚 ・ わからなかった ${u.length}枚</p>
+    ${u.length ? `<h2 style="margin-top:20px">わからなかった単語</h2><ul class="wl">${u.map((x) => `<li><b>${esc(x.w.word)}</b> ${spkBtn(x.w.word)}<br>${esc(dispJa(x.w))}</li>`).join("")}</ul>` : "<p>全部わかりました!</p>"}</div>
+    ${u.length ? `<button class="pri" data-act="cretry">わからなかったカードだけをもう一度(${u.length}枚)</button>` : ""}
+    <button class="sec" style="width:100%;margin-top:10px" data-act="cagain">同じ設定でもう一度</button><button class="link" style="width:100%" data-act="back">設定に戻る</button>`;
+  show("result");
+}
+let drag = null;
+$("#v-card").addEventListener("pointerdown", (e) => {
+  const c = e.target.closest(".fcard"); if (!c || e.target.closest("button") || !fc || fc.busy) return;
+  drag = { c, x: e.clientX, dx: 0 }; c.setPointerCapture(e.pointerId); c.style.transition = "none";
+});
+$("#v-card").addEventListener("pointermove", (e) => {
+  if (!drag) return; drag.dx = e.clientX - drag.x;
+  drag.c.style.transform = `translateX(${drag.dx}px) rotate(${drag.dx / 20}deg)`;
+  drag.c.dataset.dir = drag.dx > 40 ? "r" : drag.dx < -40 ? "l" : "";
+});
+const endDrag = (e) => {
+  if (!drag) return; const { c, dx } = drag; drag = null; c.style.transition = "transform .18s";
+  if (Math.abs(dx) > 90) { fc.busy = true; c.style.transform = `translateX(${dx > 0 ? 600 : -600}px) rotate(${dx > 0 ? 25 : -25}deg)`; setTimeout(() => { fc.busy = false; markCard(dx > 0); }, 180); }
+  else { c.style.transform = ""; delete c.dataset.dir; if (e.type === "pointerup" && Math.abs(dx) < 8) flipCard(); }
+};
+$("#v-card").addEventListener("pointerup", endDrag); $("#v-card").addEventListener("pointercancel", endDrag);
+
+// ---- ボタン操作 ----
 const onAct = (e) => {
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.say) return say(t.dataset.say);
   if (t.classList.contains("opt")) return choose(t.dataset.id);
   const a = t.dataset.act; if (!a) return;
   if (a === "next") next();
-  if (a === "abort" && confirm("学習を中断しますか?(解いた分の結果は保存済みです)")) { renderStudy(); show("study"); }
+  if (a === "idk") choose(null);
+  if (a === "know") markCard(true);
+  if (a === "unknown") markCard(false);
+  if (a === "reveal") { quiz.shown = true; $("#opts").innerHTML = optsHtml(quiz.items[quiz.i]); }
+  if (a === "abort" && confirm("中断しますか?(ここまでの結果は保存済みです)")) { renderStudy(); show("study"); }
   if (a === "retry") startQuiz(quiz.wrong.map((x) => ({ w: x.w, dir: x.dir })));
   if (a === "again") $("#start").click();
+  if (a === "cretry") startCards(fc.unknown.map((x) => ({ w: x.w, front: x.front })));
+  if (a === "cagain") $("#start-card").click();
   if (a === "back") { renderStudy(); show("study"); }
 };
-$("#v-quiz").onclick = onAct; $("#v-result").onclick = onAct;
+["#v-quiz", "#v-card", "#v-result"].forEach((s) => ($(s).onclick = onAct));
 document.addEventListener("keydown", (e) => {
-  if ($("#v-quiz").hidden || !quiz) return;
-  if (/^[1-4]$/.test(e.key) && !quiz.done) { const o = quiz.items[quiz.i].opts[+e.key - 1]; if (o) choose(o.id); }
-  else if (e.key === "Enter" && quiz.done && cfg.instant) { e.preventDefault(); next(); }
+  if (!$("#v-quiz").hidden && quiz) {
+    if (!quiz.shown && !quiz.done && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); $('[data-act="reveal"]')?.click(); }
+    else if (quiz.shown && /^[1-4]$/.test(e.key) && !quiz.done) { const o = quiz.items[quiz.i].opts[+e.key - 1]; if (o) choose(o.id); }
+    else if (e.key === "Enter" && quiz.fb) { e.preventDefault(); next(); }
+  } else if (!$("#v-card").hidden && fc) {
+    if (e.key === "ArrowRight") markCard(true);
+    else if (e.key === "ArrowLeft") markCard(false);
+    else if ([" ", "Enter", "ArrowUp", "ArrowDown"].includes(e.key)) { e.preventDefault(); flipCard(); }
+  }
 });
 
 // ---- 単語帳 ----
 function renderBook() {
   const q = $("#b-q").value.trim().toLowerCase(), s = $("#b-sort").value;
   const cmp = { new: () => 0, abc: (a, b) => a.word.localeCompare(b.word), weak: (a, b) => (a.correct - a.wrong) - (b.correct - b.wrong) }[s];
-  const l = words.filter((w) => !q || w.word.toLowerCase().includes(q) || (w.short || "").includes(q)).sort(cmp);
-  const ja = (w) => (w.meaning && w.meaning.length <= 80 ? w.meaning : w.short);
-  $("#list").innerHTML = l.length ? l.map((w) => `<li><div class="w-top"><b class="w-en">${esc(w.word)}</b>${w.pos ? `<span class="tag">${esc(w.pos)}</span>` : ""}<button class="spk" data-say="${esc(w.word)}" aria-label="発音">${ICON}</button><span class="stat">○${w.correct} ×${w.wrong}</span></div>
-    <div class="w-ja">${esc(ja(w))}</div>
+  const l = words.filter((w) => !q || w.word.toLowerCase().includes(q) || dispJa(w).includes(q)).sort(cmp);
+  $("#list").innerHTML = l.length ? l.map((w) => `<li><div class="w-top"><b class="w-en">${esc(w.word)}</b>${tagsOf(w).map((t) => `<span class="tag">${esc(t)}</span>`).join("")}${spkBtn(w.word)}<span class="stat">○${w.correct} ×${w.wrong}</span></div>
+    <div class="w-ja">${esc(dispJa(w))}</div>
     ${(w.examples || []).length ? `<details><summary class="ex">例文</summary>${w.examples.map((x) => `<p class="ex">${esc(x.en)}<br>${esc(x.ja)}</p>`).join("")}</details>` : ""}
     <div class="w-act"><button class="link" data-del="${w.id}">削除</button></div></li>`).join("") : '<li class="ex">単語がありません。追加タブから登録してください。</li>';
 }
 $("#b-q").oninput = renderBook; $("#b-sort").onchange = renderBook;
 $("#list").onclick = async (e) => {
-  if (e.target.dataset.say) return say(e.target.dataset.say);
-  const id = e.target.dataset.del; if (!id || !confirm("削除しますか?")) return;
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.say) return say(t.dataset.say);
+  const id = t.dataset.del; if (!id || !confirm("削除しますか?")) return;
   await sb.from("words").delete().eq("id", id); words = words.filter((w) => w.id !== id); renderBook(); renderStudy();
 };
 
@@ -139,8 +237,7 @@ $("#list").onclick = async (e) => {
 const JA = /[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/;
 const POSW = "動詞句|句|代名詞|名詞|助動詞|動詞|形容詞|副詞|前置詞|接続詞|間投詞";
 const normPos = (p) => (p === "動詞句" ? "動詞" : p);
-const guessPos = (ja = "") => (/(する|[うくぐすつぬぶむる])$/.test(ja) ? "動詞" : /い$/.test(ja) ? "形容詞" : "名詞");
-function senseOf(ja) { // 「動詞：〜を監視する」「改善する、良くなる」 → [{pos, ja}]
+function senseOf(ja) {
   const pm = ja.match(new RegExp(`^(${POSW})[\\s:：]+`));
   const pos = pm ? normPos(pm[1]) : "";
   return (pm ? ja.slice(pm[0].length) : ja).split(/[、,，;；]\s*/).map((x) => x.trim()).filter(Boolean).map((x) => ({ pos: pos || guessPos(x), ja: x }));
@@ -166,7 +263,7 @@ function manualOf(e) {
 async function addWords(text, overwrite) {
   const { list, bad } = parseInput(text);
   let ok = 0, skip = 0; const ng = [...bad];
-  $("#add").disabled = true;
+  $("#add").disabled = $("#refresh-old").disabled = true;
   for (const [i, e] of list.entries()) {
     const have = words.find((w) => w.word.toLowerCase() === e.word);
     if (have && !overwrite) { skip++; continue; }
@@ -180,10 +277,11 @@ async function addWords(text, overwrite) {
     const { error } = have ? await sb.from("words").update(data).eq("id", have.id) : await sb.from("words").insert({ word: e.word, ...data });
     error ? ng.push(e.word) : ok++;
   }
-  $("#add").disabled = false;
+  $("#add").disabled = $("#refresh-old").disabled = false;
   msg(ok ? `登録完了(${ok}件)` + (ng.length ? ` ・ 登録できなかった${ng.length}件は入力欄に残しました` : "") : ng.length ? `登録できなかった単語が${ng.length}件あります(入力欄に残しました)` : "新しく登録する単語はありませんでした(登録済み)", 5000);
   $("#words").value = ng.join("\n");
   const { data } = await sb.from("words").select("*").order("created_at", { ascending: false });
   if (data) words = data; renderStudy(); renderBook();
 }
 $("#add").onclick = () => addWords($("#words").value, $("#overwrite").checked);
+$("#refresh-old").onclick = () => addWords(words.filter(isOld).map((w) => w.word).join("\n"), true);

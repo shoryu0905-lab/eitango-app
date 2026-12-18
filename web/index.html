@@ -15,11 +15,9 @@ h2{font-size:1.1rem;margin:0 0 12px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
 label{display:block;font-size:.85rem;color:var(--sub);margin:12px 0 4px}
 select,input[type=text],input[type=email],input[type=password],textarea{width:100%;min-height:46px;padding:10px 12px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px}
-textarea{min-height:140px}
-button{font:inherit;cursor:pointer}
-.pri{width:100%;min-height:52px;margin-top:16px;border:0;border-radius:10px;background:var(--acc);color:#fff;font-weight:700}
-.pri:disabled{opacity:.4}
-.sec{min-height:46px;padding:0 16px;border:1px solid var(--acc);border-radius:10px;background:transparent;color:var(--acc);font-weight:600}
+textarea{min-height:140px}button{font:inherit;cursor:pointer}
+.pri{width:100%;min-height:52px;margin-top:16px;border:0;border-radius:10px;background:var(--acc);color:#fff;font-weight:700}.pri:disabled{opacity:.4}
+.sec{min-height:52px;padding:0 16px;border:1px solid var(--acc);border-radius:10px;background:transparent;color:var(--acc);font-weight:600}
 .link{border:0;background:none;color:var(--sub);padding:8px 0}
 .chk{display:flex;gap:10px;align-items:center;margin-top:16px;color:var(--ink);font-size:1rem}.chk input{width:22px;height:22px}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
@@ -29,17 +27,22 @@ button{font:inherit;cursor:pointer}
 .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
 .q{font-size:1.9rem;font-weight:700;margin:28px 0 4px;word-break:break-word}.hint{color:var(--sub);margin:0 0 16px;font-size:.9rem}
 .opt{display:flex;gap:12px;align-items:center;width:100%;min-height:56px;margin-bottom:10px;padding:10px 14px;text-align:left;color:var(--ink);background:var(--card);border:1px solid var(--line);border-left:6px solid var(--line);border-radius:10px}
-.opt kbd{font:inherit;font-size:.8rem;color:var(--sub);min-width:1.2em}
-.opt.ok{border-color:var(--ok);border-left-color:var(--ok)}.opt.ng{border-color:var(--ng);border-left-color:var(--ng)}
+.opt kbd{font:inherit;font-size:.8rem;color:var(--sub);min-width:1.2em}.opt.ok{border-color:var(--ok);border-left-color:var(--ok)}.opt.ng{border-color:var(--ng);border-left-color:var(--ng)}
 .okt{color:var(--ok);font-weight:700;margin:12px 0 4px}.ngt{color:var(--ng);font-weight:700;margin:12px 0 4px}
-.spk{border:0;background:none;font-size:1.3rem;padding:4px 8px}
+.spk{display:inline-flex;align-items:center;border:0;background:none;padding:4px 8px;color:var(--acc)}
 .score{font-size:2.6rem;font-weight:700;margin:8px 0}
-.wl{list-style:none;padding:0;margin:0}.wl li{padding:12px 0;border-bottom:1px solid var(--line)}.bk{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:12px}.bk li{padding:14px 16px}.bk li:last-child{border-bottom:0}.w-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.w-en{font-size:1.15rem}.tag{font-size:.72rem;padding:0 8px;border:1px solid var(--line);border-radius:999px;color:var(--sub)}.stat{margin-left:auto;font-size:.8rem;color:var(--sub)}.w-ja{margin:4px 0 2px;line-height:1.55}.w-act{display:flex;justify-content:flex-end}.spk{display:inline-flex;align-items:center;color:var(--acc)}
-.badge{font-size:.75rem;color:var(--sub);margin-left:6px}.ex{color:var(--sub);font-size:.9rem}
-.row{display:flex;gap:8px}.row>*{flex:1}
+.wl{list-style:none;padding:0;margin:0}.wl li{padding:12px 0;border-bottom:1px solid var(--line)}
+.bk{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:12px}.bk li{padding:14px 16px}.bk li:last-child{border-bottom:0}
+.w-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.w-en{font-size:1.15rem}.tag{font-size:.72rem;padding:0 8px;border:1px solid var(--line);border-radius:999px;color:var(--sub)}
+.stat{margin-left:auto;font-size:.8rem;color:var(--sub)}.w-ja{margin:4px 0 2px;line-height:1.55}.w-act{display:flex;justify-content:flex-end}
+.ex{color:var(--sub);font-size:.9rem}.row{display:flex;gap:8px}.row>*{flex:1}
+.fcard{position:relative;min-height:280px;margin:20px 0 8px;padding:32px 20px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;background:var(--card);border:2px solid var(--line);border-radius:18px;user-select:none;-webkit-user-select:none;touch-action:pan-y;cursor:pointer}
+.fcard .side{position:absolute;top:12px;left:16px;font-size:.75rem;color:var(--sub)}
+.fw{font-size:2.3rem;font-weight:700;margin:0;word-break:break-word}.fj{font-size:1.5rem;line-height:1.5;margin:0}
+.fcard[data-dir=r]{border-color:var(--ok)}.fcard[data-dir=l]{border-color:var(--ng)}
+.fcard[data-dir]::after{position:absolute;top:12px;right:16px;font-weight:700}.fcard[data-dir=r]::after{content:"わかる";color:var(--ok)}.fcard[data-dir=l]::after{content:"わからない";color:var(--ng)}
 #tabs{z-index:10;position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-#tabs button{flex:1;min-height:56px;border:0;background:none;color:var(--sub);font-weight:600}
-#tabs button.on{color:var(--acc);box-shadow:inset 0 3px 0 var(--acc)}
+#tabs button{flex:1;min-height:56px;border:0;background:none;color:var(--sub);font-weight:600}#tabs button.on{color:var(--acc);box-shadow:inset 0 3px 0 var(--acc)}
 </style></head><body>
 <header><b>マイ単語帳クイズ</b><div class="who"><small id="who"></small><button class="link" id="logout" hidden>ログアウト</button></div></header>
 <p id="msg" role="status"></p>
@@ -55,17 +58,26 @@ button{font:inherit;cursor:pointer}
 <main id="app" hidden>
   <section id="v-study">
     <div class="stats"><div><b id="n-all">0</b><span>全単語</span></div><div><b id="n-new">0</b><span>未学習</span></div><div><b id="n-weak">0</b><span>苦手</span></div></div>
-    <div class="card"><h2>学習設定</h2>
-      <label for="s-dir">出題方式</label><select id="s-dir"><option value="en">英語 → 日本語</option><option value="ja">日本語 → 英語</option><option value="mix">ミックス</option></select>
-      <label for="s-range">出題範囲</label><select id="s-range"><option value="all">すべての単語</option><option value="weak">苦手な単語(誤答が多い)</option><option value="new">まだ解いていない単語</option><option value="missed">一度でも間違えた単語</option></select>
-      <label for="s-count">問題数</label><select id="s-count"><option>5</option><option>10</option><option>20</option><option>50</option><option value="all">全部</option></select>
+    <div class="card"><h2>出題範囲(4択・カード共通)</h2>
+      <label for="s-range">範囲</label><select id="s-range"><option value="all">すべての単語</option><option value="weak">苦手な単語(誤答が多い)</option><option value="new">まだ解いていない単語</option><option value="missed">一度でも間違えた単語</option></select>
+      <label for="s-count">問題数・枚数</label><select id="s-count"><option>5</option><option>10</option><option>20</option><option>50</option><option value="all">全部</option></select>
       <label for="s-order">出題順</label><select id="s-order"><option value="weak">苦手な単語を優先</option><option value="random">ランダム</option></select>
+      <p id="s-info" class="hint" style="margin:12px 0 0"></p>
+    </div>
+    <div class="card"><h2>フラッシュカード</h2>
+      <label for="s-front">カードの表面</label><select id="s-front"><option value="en">英語</option><option value="ja">日本語</option><option value="mix">ミックス</option></select>
+      <label class="chk"><input type="checkbox" id="s-speak">英語が出たら自動で発音する</label>
+      <button class="pri" id="start-card">フラッシュカードを始める</button>
+    </div>
+    <div class="card"><h2>4択クイズ</h2>
+      <label for="s-dir">出題方式</label><select id="s-dir"><option value="en">英語 → 日本語</option><option value="ja">日本語 → 英語</option><option value="mix">ミックス</option></select>
       <label class="chk"><input type="checkbox" id="s-instant">1問ごとに正解・不正解を表示する</label>
-      <p id="s-info" class="hint"></p>
-      <button class="pri" id="start">学習を始める</button>
+      <label class="chk"><input type="checkbox" id="s-hide">選択肢は、タップするまで隠す</label>
+      <button class="pri" id="start">4択クイズを始める</button>
     </div>
   </section>
   <section id="v-quiz" hidden></section>
+  <section id="v-card" hidden></section>
   <section id="v-result" hidden></section>
   <section id="v-book" hidden>
     <div class="row"><input id="b-q" type="text" placeholder="検索(英語・日本語)" aria-label="検索"><select id="b-sort" aria-label="並び替え"><option value="new">追加順</option><option value="abc">アルファベット順</option><option value="weak">苦手順</option></select></div>
@@ -76,9 +88,10 @@ button{font:inherit;cursor:pointer}
     <textarea id="words" placeholder="increase&#10;improve 改善する&#10;reduce 動詞 減らす、削減する"></textarea>
     <label class="chk"><input type="checkbox" id="overwrite">登録済みの単語も上書きする(取り直し・訳の修正)</label>
     <button class="pri" id="add">追加する</button>
-    <p class="hint">訳は同じ行に書いても(improve 改善する)、英語の次の行に日本語だけの行で書いても登録できます。「動詞：」「名詞：」など品詞を頭に付けられます。訳が無い単語はWeblioで調べます。登録済みの単語は、上書きにチェックしない限りスキップします。</p>
-  </div></section>
+    <p class="hint" style="margin-top:12px">訳は同じ行に書いても(improve 改善する)、英語の次の行に日本語だけの行で書いても登録できます。「動詞：」「名詞：」など品詞を頭に付けられます。訳が無い単語はWeblioで調べます。登録済みの単語は、上書きにチェックしない限りスキップします。</p>
+  </div>
+  <div class="card" id="old-card" hidden><h2>古い形式の単語を整える</h2><p class="hint" id="old-info"></p><button class="pri" id="refresh-old">Weblioで取り直す</button></div></section>
 </main>
 <nav id="tabs" hidden><button data-tab="study">学習</button><button data-tab="book">単語帳</button><button data-tab="add">追加</button></nav>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=20261218"></script>
 </body></html>
