@@ -43,6 +43,11 @@ textarea{min-height:140px}button{font:inherit;cursor:pointer}
 .fcard[data-dir]::after{position:absolute;top:12px;right:16px;font-weight:700}.fcard[data-dir=r]::after{content:"わかる";color:var(--ok)}.fcard[data-dir=l]::after{content:"わからない";color:var(--ng)}
 #tabs{z-index:10;position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 #tabs button{flex:1;min-height:56px;border:0;background:none;color:var(--sub);font-weight:600}#tabs button.on{color:var(--acc);box-shadow:inset 0 3px 0 var(--acc)}
+.exb{width:100%;margin-top:12px;padding:6px 12px;border-left:3px solid var(--acc);text-align:left}.exe{margin:0;font-size:1rem;line-height:1.5}.exj{margin:2px 0 0;font-size:.9rem;color:var(--sub)}
+mark{background:none;color:var(--acc);font-weight:700;text-decoration:underline}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}.chip{font-size:.75rem;padding:1px 10px;border-radius:999px;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
+.star{border:0;background:none;font-size:1.3rem;line-height:1;color:var(--line);padding:0 4px}.star.on{color:#f59e0b}
+dialog{width:min(92vw,420px);border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:16px}dialog::backdrop{background:rgba(0,0,0,.5)}
 </style></head><body>
 <header><b>マイ単語帳クイズ</b><div class="who"><small id="who"></small><button class="link" id="logout" hidden>ログアウト</button></div></header>
 <p id="msg" role="status"></p>
@@ -57,8 +62,13 @@ textarea{min-height:140px}button{font:inherit;cursor:pointer}
 
 <main id="app" hidden>
   <section id="v-study">
+    <div class="card" id="rv-card"><h2>今日の復習</h2><p class="hint" id="rv-info" style="margin:0"></p>
+      <label for="s-fresh">復習に混ぜる新しい単語</label><select id="s-fresh"><option value="0">0語</option><option value="3">3語</option><option value="5">5語</option><option value="10">10語</option><option value="20">20語</option></select>
+      <button class="pri" id="start-review">今日の復習を始める</button></div>
+    <div class="card" id="migrate" hidden><h2>ひと手間だけ必要です</h2><p class="hint" style="margin:0">今日の復習とグループ分けを使うには、Supabaseの SQL Editor に <code>supabase/migration_002.sql</code> の中身を貼って Run してください(1回だけ)。</p></div>
     <div class="stats"><div><b id="n-all">0</b><span>全単語</span></div><div><b id="n-new">0</b><span>未学習</span></div><div><b id="n-weak">0</b><span>苦手</span></div></div>
     <div class="card"><h2>出題範囲(4択・カード共通)</h2>
+      <label for="s-group">グループ</label><select id="s-group"></select>
       <label for="s-range">範囲</label><select id="s-range"><option value="all">すべての単語</option><option value="weak">苦手な単語(誤答が多い)</option><option value="new">まだ解いていない単語</option><option value="missed">一度でも間違えた単語</option></select>
       <label for="s-count">問題数・枚数</label><select id="s-count"><option>5</option><option>10</option><option>20</option><option>50</option><option value="all">全部</option></select>
       <label for="s-order">出題順</label><select id="s-order"><option value="weak">苦手な単語を優先</option><option value="random">ランダム</option></select>
@@ -66,7 +76,6 @@ textarea{min-height:140px}button{font:inherit;cursor:pointer}
     </div>
     <div class="card"><h2>フラッシュカード</h2>
       <label for="s-front">カードの表面</label><select id="s-front"><option value="en">英語</option><option value="ja">日本語</option><option value="mix">ミックス</option></select>
-      <label class="chk"><input type="checkbox" id="s-speak">英語が出たら自動で発音する</label>
       <button class="pri" id="start-card">フラッシュカードを始める</button>
     </div>
     <div class="card"><h2>4択クイズ</h2>
@@ -81,17 +90,22 @@ textarea{min-height:140px}button{font:inherit;cursor:pointer}
   <section id="v-result" hidden></section>
   <section id="v-book" hidden>
     <div class="row"><input id="b-q" type="text" placeholder="検索(英語・日本語)" aria-label="検索"><select id="b-sort" aria-label="並び替え"><option value="new">追加順</option><option value="abc">アルファベット順</option><option value="weak">苦手順</option></select></div>
+    <select id="b-group" aria-label="グループ" style="margin-top:8px"></select>
     <ul class="wl bk" id="list"></ul>
   </section>
   <section id="v-add" hidden><div class="card"><h2>単語を追加</h2>
     <label for="words">1行に1単語。訳も書くと、Weblioを使わずそのまま登録します</label>
     <textarea id="words" placeholder="increase&#10;improve 改善する&#10;reduce 動詞 減らす、削減する"></textarea>
+    <label for="a-group">グループ(任意。今回の単語にまとめて付けます)</label><input id="a-group" type="text" placeholder="例: 第3章">
     <label class="chk"><input type="checkbox" id="overwrite">登録済みの単語も上書きする(取り直し・訳の修正)</label>
     <button class="pri" id="add">追加する</button>
     <p class="hint" style="margin-top:12px">訳は同じ行に書いても(improve 改善する)、英語の次の行に日本語だけの行で書いても登録できます。「動詞：」「名詞：」など品詞を頭に付けられます。訳が無い単語はWeblioで調べます。登録済みの単語は、上書きにチェックしない限りスキップします。</p>
   </div>
   <div class="card" id="old-card" hidden><h2>古い形式の単語を整える</h2><p class="hint" id="old-info"></p><button class="pri" id="refresh-old">Weblioで取り直す</button></div></section>
 </main>
+<dialog id="gdlg"><h2 id="g-title"></h2><div id="g-list"></div>
+  <label for="g-new">新しいグループ名</label><input id="g-new" type="text" placeholder="例: 第3章">
+  <div class="row" style="margin-top:16px"><button class="sec" id="g-cancel">キャンセル</button><button class="pri" id="g-save" style="margin-top:0">保存</button></div></dialog>
 <nav id="tabs" hidden><button data-tab="study">学習</button><button data-tab="book">単語帳</button><button data-tab="add">追加</button></nav>
-<script type="module" src="app.js?v=20261218"></script>
+<script type="module" src="app.js?v=20261218b"></script>
 </body></html>
