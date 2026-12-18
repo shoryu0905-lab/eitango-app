@@ -60,9 +60,17 @@ function record(w, ok) { // 回数を保存し、復習の日程も更新する(
   Object.assign(w, n);
   sb.from("words").update(n).eq("id", w.id).then(() => {});
 }
+async function setFav(w, v) { // お気に入りの付け外し(列が無ければ案内を出す)
+  if (!!w.fav === v) return true;
+  if (!hasSrs()) { msg("お気に入りを使うには、先にSQL(migration_002.sql)の実行が必要です。", 6000); return false; }
+  w.fav = v;
+  const { error } = await sb.from("words").update({ fav: v }).eq("id", w.id);
+  if (error) { w.fav = !v; msg("保存できませんでした。", 4000); return false; }
+  return true;
+}
 
 let words = [], quiz = null, fc = null;
-const DEF = { dir: "en", range: "all", count: "10", order: "weak", instant: true, hide: true, front: "en", group: "all", fresh: "5" };
+const DEF = { dir: "en", range: "all", count: "10", order: "weak", instant: true, hide: true, front: "en", group: "all", fresh: "5", mode: "card", autofav: false };
 let cfg = { ...DEF };
 try { cfg = { ...DEF, ...JSON.parse(localStorage.getItem("cfg") || "{}") }; } catch {}
 const saveCfg = () => { try { localStorage.setItem("cfg", JSON.stringify(cfg)); } catch {} };
@@ -115,7 +123,9 @@ function renderStudy() {
   $("#n-new").textContent = words.filter((w) => w.correct + w.wrong === 0).length;
   $("#n-weak").textContent = words.filter((w) => w.wrong > w.correct).length;
   ["dir", "range", "count", "order", "front", "fresh"].forEach((k) => ($("#s-" + k).value = cfg[k]));
-  ["instant", "hide"].forEach((k) => ($("#s-" + k).checked = cfg[k]));
+  ["instant", "hide", "autofav"].forEach((k) => ($("#s-" + k).checked = cfg[k]));
+  $("#m-card").hidden = cfg.mode !== "card"; $("#m-quiz").hidden = cfg.mode !== "quiz";
+  $$("#mode-seg button").forEach((b) => { const on = b.dataset.mode === cfg.mode; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
   const old = words.filter(isOld);
   $("#old-card").hidden = !old.length;
   $("#old-info").textContent = `品詞が未設定、意味が多すぎる、または「〜の過去形」のような説明だけの単語が${old.length}件あります。Weblioで取り直すと、品詞つき・意味3つまでに整います(手入力した単語は対象外です)。Weblioで見つからない単語は直らないので、入力欄に残ります。訳を付けて登録してください。`;
@@ -129,7 +139,8 @@ function renderStudy() {
   $("#start").disabled = words.length < 4 || !n;
 }
 ["dir", "range", "count", "order", "front", "group", "fresh"].forEach((k) => ($("#s-" + k).onchange = (e) => { cfg[k] = e.target.value; saveCfg(); renderStudy(); }));
-["instant", "hide"].forEach((k) => ($("#s-" + k).onchange = (e) => { cfg[k] = e.target.checked; saveCfg(); }));
+["instant", "hide", "autofav"].forEach((k) => ($("#s-" + k).onchange = (e) => { cfg[k] = e.target.checked; saveCfg(); }));
+$("#mode-seg").onclick = (e) => { const b = e.target.closest("button"); if (b) { cfg.mode = b.dataset.mode; saveCfg(); renderStudy(); } };
 const pick = (key, val) => (val === "mix" ? (Math.random() < 0.5 ? "en" : "ja") : val);
 $("#start").onclick = () => startQuiz(pool().map((w) => ({ w, dir: pick("dir", cfg.dir) })));
 $("#start-card").onclick = () => startCards(pool().map((w) => ({ w, front: pick("front", cfg.front) })));
@@ -157,6 +168,7 @@ function choose(id) { // id === null は「わからない」
   const it = quiz.items[quiz.i], w = it.w, ok = id === w.id, idk = id === null;
   ok ? quiz.score++ : quiz.wrong.push(it);
   record(w, ok);
+  if (idk && cfg.autofav && hasSrs()) setFav(w, true);
   if (!cfg.instant && !idk) { quiz.i++; return renderQ(); }
   if (!quiz.shown) { quiz.shown = true; $("#opts").innerHTML = optsHtml(it); }
   $('[data-act="idk"]')?.remove();
@@ -182,10 +194,12 @@ function renderCard() {
   fc.flipped = false; fc.busy = false;
   $("#v-card").innerHTML = `<div class="top"><button class="link" data-act="abort">中断</button><span>${fc.i + 1} / ${fc.items.length}</span></div>
     <div class="bar"><i style="width:${(fc.i / fc.items.length) * 100}%"></i></div>
+    <p class="hint" style="margin:8px 0 0;text-align:center">わかる ${fc.known.length} ・ わからない ${fc.unknown.length}</p>
     <div class="fcard" id="fcard"></div>
+    <div style="text-align:center"><button class="link" id="favbtn" data-act="fav"></button></div>
     <p class="hint" style="text-align:center">タップで裏返す ・ 右へスワイプ=わかる ・ 左へスワイプ=わからない</p>
     <div class="row"><button class="sec" data-act="unknown">← わからない</button><button class="pri" style="margin-top:0" data-act="know">わかる →</button></div>`;
-  paintCard();
+  paintCard(); updateFavBtn();
 }
 function paintCard() {
   const it = fc.items[fc.i], w = it.w, side = fc.flipped ? (it.front === "en" ? "ja" : "en") : it.front, ex = pickEx(w);
@@ -193,6 +207,8 @@ function paintCard() {
     (side === "en" ? `<p class="fw">${esc(w.word)}</p>${spkBtn(w.word)}` : `<p class="fj">${esc(dispJa(w))}</p>`) +
     (fc.flipped ? `<div>${tagsOf(w).map((t) => `<span class="tag">${esc(t)}</span>`).join(" ")}</div>${exHtml(w, ex)}` : "");
 }
+function updateFavBtn() { const w = fc.items[fc.i]?.w; if (w && $("#favbtn")) $("#favbtn").textContent = w.fav ? "★ お気に入り済み(押すと外す)" : "☆ お気に入りに入れる"; }
+async function toggleCardFav() { const w = fc.items[fc.i]?.w; if (!w) return; await setFav(w, !w.fav); updateFavBtn(); }
 function flipCard() {
   if (!fc || fc.busy || !fc.items[fc.i]) return;
   fc.flipped = !fc.flipped; paintCard();
@@ -201,12 +217,12 @@ function markCard(known) {
   if (!fc || fc.busy || !fc.items[fc.i]) return; fc.busy = true;
   const it = fc.items[fc.i], w = it.w;
   known ? fc.known.push(it) : fc.unknown.push(it);
-  record(w, known); fc.i++; renderCard();
+  record(w, known); if (!known && cfg.autofav && hasSrs()) setFav(w, true); fc.i++; renderCard();
 }
 function renderCardResult() {
   const n = fc.items.length, u = fc.unknown;
   $("#v-result").innerHTML = `<div class="card"><p class="hint">${fc.mode === "review" ? "今日の復習の結果" : "フラッシュカードの結果"}</p><p class="score">${fc.known.length} / ${n}</p><p>わかった ${fc.known.length}枚 ・ わからなかった ${u.length}枚</p>
-    ${u.length ? `<h2 style="margin-top:20px">わからなかった単語</h2><ul class="wl">${u.map((x) => `<li><b>${esc(x.w.word)}</b> ${spkBtn(x.w.word)}<br>${esc(dispJa(x.w))}</li>`).join("")}</ul>` : "<p>全部わかりました!</p>"}</div>
+    ${u.length ? `<h2 style="margin-top:20px">わからなかった単語</h2><p class="hint">${hasSrs() ? "苦手に記録しました。次の復習にすぐ出ます。" : "苦手に記録しました。"}</p><ul class="wl">${u.map((x) => `<li><button class="star${x.w.fav ? " on" : ""}" data-favw="${x.w.id}" aria-label="お気に入り">★</button><b>${esc(x.w.word)}</b> ${spkBtn(x.w.word)}<br>${esc(dispJa(x.w))}</li>`).join("")}</ul><button class="sec" style="width:100%;margin-top:8px" data-act="favall">わからなかった単語をすべてお気に入りに入れる</button>` : "<p>全部わかりました!</p>"}</div>
     ${u.length ? `<button class="pri" data-act="cretry">わからなかったカードだけをもう一度(${u.length}枚)</button>` : ""}
     <button class="sec" style="width:100%;margin-top:10px" data-act="cagain">同じ設定でもう一度</button><button class="link" style="width:100%" data-act="back">設定に戻る</button>`;
   show("result");
@@ -233,8 +249,11 @@ const onAct = (e) => {
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.say) return say(t.dataset.say);
   if (t.classList.contains("opt")) return choose(t.dataset.id);
+  if (t.dataset.favw) { const w = words.find((x) => x.id === t.dataset.favw); return setFav(w, !w.fav).then(() => t.classList.toggle("on", !!w.fav)); }
   const a = t.dataset.act; if (!a) return;
   if (a === "next") next();
+  if (a === "fav") toggleCardFav();
+  if (a === "favall") Promise.all(fc.unknown.map((x) => setFav(x.w, true))).then((r) => { if (r.every(Boolean)) { $$("#v-result .star").forEach((b) => b.classList.add("on")); t.textContent = "お気に入りに入れました"; t.disabled = true; } });
   if (a === "idk") choose(null);
   if (a === "know") markCard(true);
   if (a === "unknown") markCard(false);
@@ -287,11 +306,7 @@ $("#list").onclick = async (e) => {
   if (t.dataset.say) return say(t.dataset.say);
   if (t.dataset.ch) { const n = +t.dataset.ch; collapsed.has(n) ? collapsed.delete(n) : collapsed.add(n); return renderBook(); }
   if (t.dataset.chstudy) { cfg.group = "ch:" + t.dataset.chstudy; saveCfg(); renderStudy(); return show("study"); }
-  if (t.dataset.fav) {
-    const w = words.find((x) => x.id === t.dataset.fav); w.fav = !w.fav; renderBook();
-    const { error } = await sb.from("words").update({ fav: w.fav }).eq("id", w.id);
-    return error && msg("保存できませんでした。SQL(migration_002.sql)の実行が必要です。", 5000);
-  }
+  if (t.dataset.fav) { const w = words.find((x) => x.id === t.dataset.fav); await setFav(w, !w.fav); return renderBook(); }
   if (t.dataset.grp) return openGroup(t.dataset.grp);
   const id = t.dataset.del; if (!id || !confirm("削除しますか?")) return;
   await sb.from("words").delete().eq("id", id); words = words.filter((w) => w.id !== id); assignChapters(); renderBook(); renderStudy();
