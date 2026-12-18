@@ -48,6 +48,7 @@ mark{background:none;color:var(--acc);font-weight:700;text-decoration:underline}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}.chip{font-size:.75rem;padding:1px 10px;border-radius:999px;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
 .star{border:0;background:none;font-size:1.3rem;line-height:1;color:var(--line);padding:0 4px}.star.on{color:#f59e0b}
 dialog{width:min(92vw,420px);border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:16px}dialog::backdrop{background:rgba(0,0,0,.5)}
+.bk li.chh{display:flex;align-items:center;gap:8px;padding:10px 16px;background:color-mix(in srgb,var(--acc) 10%,var(--card))}.chtog{flex:1;text-align:left;border:0;background:none;color:var(--ink);font-weight:700;padding:4px 0}.chtog small{color:var(--sub);font-weight:400}
 </style></head><body>
 <header><b>マイ単語帳クイズ</b><div class="who"><small id="who"></small><button class="link" id="logout" hidden>ログアウト</button></div></header>
 <p id="msg" role="status"></p>
@@ -68,7 +69,7 @@ dialog{width:min(92vw,420px);border:1px solid var(--line);border-radius:14px;bac
     <div class="card" id="migrate" hidden><h2>ひと手間だけ必要です</h2><p class="hint" style="margin:0">今日の復習とグループ分けを使うには、Supabaseの SQL Editor に <code>supabase/migration_002.sql</code> の中身を貼って Run してください(1回だけ)。</p></div>
     <div class="stats"><div><b id="n-all">0</b><span>全単語</span></div><div><b id="n-new">0</b><span>未学習</span></div><div><b id="n-weak">0</b><span>苦手</span></div></div>
     <div class="card"><h2>出題範囲(4択・カード共通)</h2>
-      <label for="s-group">グループ</label><select id="s-group"></select>
+      <label for="s-group">章・グループ</label><select id="s-group"></select>
       <label for="s-range">範囲</label><select id="s-range"><option value="all">すべての単語</option><option value="weak">苦手な単語(誤答が多い)</option><option value="new">まだ解いていない単語</option><option value="missed">一度でも間違えた単語</option></select>
       <label for="s-count">問題数・枚数</label><select id="s-count"><option>5</option><option>10</option><option>20</option><option>50</option><option value="all">全部</option></select>
       <label for="s-order">出題順</label><select id="s-order"><option value="weak">苦手な単語を優先</option><option value="random">ランダム</option></select>
@@ -89,7 +90,7 @@ dialog{width:min(92vw,420px);border:1px solid var(--line);border-radius:14px;bac
   <section id="v-card" hidden></section>
   <section id="v-result" hidden></section>
   <section id="v-book" hidden>
-    <div class="row"><input id="b-q" type="text" placeholder="検索(英語・日本語)" aria-label="検索"><select id="b-sort" aria-label="並び替え"><option value="new">追加順</option><option value="abc">アルファベット順</option><option value="weak">苦手順</option></select></div>
+    <div class="row"><input id="b-q" type="text" placeholder="検索(英語・日本語)" aria-label="検索"><select id="b-sort" aria-label="並び替え"><option value="new">章ごと(登録順)</option><option value="latest">新しい順</option><option value="abc">アルファベット順</option><option value="weak">苦手順</option></select></div>
     <select id="b-group" aria-label="グループ" style="margin-top:8px"></select>
     <ul class="wl bk" id="list"></ul>
   </section>
@@ -107,5 +108,5 @@ dialog{width:min(92vw,420px);border:1px solid var(--line);border-radius:14px;bac
   <label for="g-new">新しいグループ名</label><input id="g-new" type="text" placeholder="例: 第3章">
   <div class="row" style="margin-top:16px"><button class="sec" id="g-cancel">キャンセル</button><button class="pri" id="g-save" style="margin-top:0">保存</button></div></dialog>
 <nav id="tabs" hidden><button data-tab="study">学習</button><button data-tab="book">単語帳</button><button data-tab="add">追加</button></nav>
-<script type="module" src="app.js?v=20261218b"></script>
+<script type="module" src="app.js?v=20261218d"></script>
 </body></html>

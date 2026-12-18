@@ -22,7 +22,7 @@ const dispJa = (w) => {
 const tagsOf = (w) => { const t = [...new Set((w.meaning || "").split(" / ").map((g) => POSL.exec(g)?.[1]).filter(Boolean))]; return t.length ? t : w.pos ? [w.pos] : []; };
 const guessPos = (ja = "") => /(が|けれども|けれど|ので|のに)$/.test(ja) ? "接続詞" : /(する|た|[うくぐすつぬぶむる])$/.test(ja) ? "動詞" : /[いなの]$/.test(ja) ? "形容詞" : /に$/.test(ja) ? "副詞" : "名詞";
 const inferPos = (w) => w.pos || (/(過去形|過去分詞|現在分詞|三人称)/.test(w.short || "") ? "動詞" : guessPos(splitJa(clean(w.short))[0]));
-const isOld = (w) => !w.pos || splitJa(w.short).length > 3 || (w.meaning || "").length > 100 || /の(過去形|過去分詞|現在分詞|三人称単数|複数形|比較級|最上級)/.test(w.short || "");
+const isOld = (w) => !tried.has(w.id) && (!w.pos || splitJa(w.short).length > 3 || (w.meaning || "").length > 100 || /の(過去形|過去分詞|現在分詞|三人称単数|複数形|比較級|最上級)/.test(w.short || ""));
 
 const IV = [0, 1, 2, 4, 8, 16, 32, 64]; // 復習の間隔(日)
 const dueNow = (w, now = new Date()) => !w.due || new Date(w.due) <= now;
@@ -32,7 +32,16 @@ function nextSrs(w, ok, now = new Date()) { // 不正解は最初からやり直
   const box = Math.min((w.box || 0) + 1, 7);
   return { box, due: new Date(now.getTime() + IV[box] * 864e5).toISOString() };
 }
-const matchGroup = (w, g) => g === "all" || (g === "fav" ? !!w.fav : (w.tags || []).includes(g.slice(4)));
+const CH = 100; // 1章あたりの単語数(登録順に自動で区切る)
+const matchGroup = (w, g) => g === "all" || (g === "fav" ? !!w.fav : g.startsWith("ch:") ? w._ch === +g.slice(3) : (w.tags || []).includes(g.slice(4)));
+function assignChapters() { // 登録順に通し番号(_no)と章(_ch)を付ける(画面だけの情報で、DBには保存しない)
+  [...words].sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || (a.id < b.id ? -1 : 1)).forEach((w, i) => { w._no = i + 1; w._ch = Math.floor(i / CH) + 1; });
+}
+const chapterList = () => {
+  const m = new Map();
+  for (const w of words) { const c = m.get(w._ch) || { n: w._ch, count: 0, lo: Infinity, hi: 0 }; c.count++; c.lo = Math.min(c.lo, w._no); c.hi = Math.max(c.hi, w._no); m.set(w._ch, c); }
+  return [...m.values()].sort((a, b) => a.n - b.n);
+};
 // ---- 例文(出典は出さない・単語を目立たせる) ----
 const cleanSrc = (t) => String(t || "").replace(/\s+[-－―–]\s+[^-－―–]*$/, "").trim();
 const hl = (en, word) => { const e = esc(en), k = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); return e.replace(new RegExp("\\b(" + k + "\\w*)", "gi"), "<mark>$1</mark>"); };
@@ -57,6 +66,9 @@ const DEF = { dir: "en", range: "all", count: "10", order: "weak", instant: true
 let cfg = { ...DEF };
 try { cfg = { ...DEF, ...JSON.parse(localStorage.getItem("cfg") || "{}") }; } catch {}
 const saveCfg = () => { try { localStorage.setItem("cfg", JSON.stringify(cfg)); } catch {} };
+let tried = new Set(); // 取り直しを試した単語のid(この端末に保存)
+try { tried = new Set(JSON.parse(localStorage.getItem("tried") || "[]")); } catch {}
+const saveTried = () => { try { localStorage.setItem("tried", JSON.stringify([...tried])); } catch {} };
 
 // ---- 画面切り替え ----
 function show(v) {
@@ -80,7 +92,7 @@ sb.auth.onAuthStateChange((_e, s) => {
 async function refresh() {
   const { data, error } = await sb.from("words").select("*").order("created_at", { ascending: false });
   if (error) return msg(error.message);
-  words = data; renderStudy(); renderBook(); show("study");
+  words = data; assignChapters(); renderStudy(); renderBook(); show("study");
 }
 
 // ---- 学習設定 ----
@@ -95,7 +107,7 @@ const reviewPool = () => {
   const dueL = g.filter((w) => w.due && new Date(w.due) <= now).sort((a, b) => new Date(a.due) - new Date(b.due));
   return { dueL, fresh: shuffle(g.filter((w) => !w.due)).slice(0, +cfg.fresh) };
 };
-const groupOptions = () => ['<option value="all">すべて</option>', '<option value="fav">★ お気に入り</option>', ...[...new Set(words.flatMap((w) => w.tags || []))].sort().map((t) => `<option value="tag:${esc(t)}">${esc(t)}</option>`)].join("");
+const groupOptions = () => ['<option value="all">すべて</option>', '<option value="fav">★ お気に入り</option>', ...chapterList().map((c) => `<option value="ch:${c.n}">第${c.n}章(No.${c.lo}〜${c.hi})</option>`), ...[...new Set(words.flatMap((w) => w.tags || []))].sort().map((t) => `<option value="tag:${esc(t)}">${esc(t)}</option>`)].join("");
 function fillGroup(sel, val) { sel.innerHTML = groupOptions(); sel.value = val; if (sel.value !== val) sel.value = "all"; return sel.value; }
 function renderStudy() {
   cfg.group = fillGroup($("#s-group"), cfg.group);
@@ -106,7 +118,7 @@ function renderStudy() {
   ["instant", "hide"].forEach((k) => ($("#s-" + k).checked = cfg[k]));
   const old = words.filter(isOld);
   $("#old-card").hidden = !old.length;
-  $("#old-info").textContent = `品詞が未設定、意味が多すぎる、または「〜の過去形」のような説明だけの単語が${old.length}件あります。Weblioで取り直すと、品詞つき・意味3つまでに整います(手入力した単語は対象外です)。`;
+  $("#old-info").textContent = `品詞が未設定、意味が多すぎる、または「〜の過去形」のような説明だけの単語が${old.length}件あります。Weblioで取り直すと、品詞つき・意味3つまでに整います(手入力した単語は対象外です)。Weblioで見つからない単語は直らないので、入力欄に残ります。訳を付けて登録してください。`;
   $("#migrate").hidden = hasSrs();
   const { dueL, fresh } = reviewPool();
   $("#rv-info").textContent = !words.length ? "追加タブから単語を登録してください。" : `復習の期限が来た単語 ${dueL.length}語 ・ 新しい単語 ${fresh.length}語`;
@@ -248,20 +260,33 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---- 単語帳 ----
-function renderBook() {
-  const q = $("#b-q").value.trim().toLowerCase(), s = $("#b-sort").value, g = fillGroup($("#b-group"), $("#b-group").value || "all");
-  const cmp = { new: () => 0, abc: (a, b) => a.word.localeCompare(b.word), weak: (a, b) => (a.correct - a.wrong) - (b.correct - b.wrong) }[s];
-  const l = words.filter((w) => matchGroup(w, g) && (!q || w.word.toLowerCase().includes(q) || dispJa(w).includes(q))).sort(cmp);
-  $("#list").innerHTML = l.length ? l.map((w) => `<li><div class="w-top"><button class="star${w.fav ? " on" : ""}" data-fav="${w.id}" aria-label="お気に入り">★</button><b class="w-en">${esc(w.word)}</b>${tagsOf(w).map((t) => `<span class="tag">${esc(t)}</span>`).join("")}${spkBtn(w.word)}<span class="stat">○${w.correct} ×${w.wrong}</span></div>
+let collapsed = null; // 閉じている章(初回は最新の章だけ開く)
+const itemHtml = (w) => `<li><div class="w-top"><button class="star${w.fav ? " on" : ""}" data-fav="${w.id}" aria-label="お気に入り">★</button><b class="w-en">${esc(w.word)}</b>${tagsOf(w).map((t) => `<span class="tag">${esc(t)}</span>`).join("")}${spkBtn(w.word)}<span class="stat">○${w.correct} ×${w.wrong}</span></div>
     <div class="w-ja">${esc(dispJa(w))}</div>
     ${(w.tags || []).length ? `<div class="chips">${w.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join("")}</div>` : ""}
     ${(w.examples || []).length ? `<details><summary class="ex">例文</summary>${w.examples.map((x) => exHtml(w, x)).join("")}</details>` : ""}
-    <div class="w-act"><button class="link" data-grp="${w.id}">グループ</button><button class="link" data-del="${w.id}">削除</button></div></li>`).join("") : '<li class="ex">単語がありません。追加タブから登録してください。</li>';
+    <div class="w-act"><button class="link" data-grp="${w.id}">グループ</button><button class="link" data-del="${w.id}">削除</button></div></li>`;
+function renderBook() {
+  const q = $("#b-q").value.trim().toLowerCase(), s = $("#b-sort").value, g = fillGroup($("#b-group"), $("#b-group").value || "all");
+  const cmp = { new: (a, b) => a._no - b._no, latest: (a, b) => b._no - a._no, abc: (a, b) => a.word.localeCompare(b.word), weak: (a, b) => (a.correct - a.wrong) - (b.correct - b.wrong) }[s];
+  const l = words.filter((w) => matchGroup(w, g) && (!q || w.word.toLowerCase().includes(q) || dispJa(w).includes(q))).sort(cmp);
+  let html = "";
+  if (s === "new") { // 章ごとに見出しを付ける(見出しを押すと開閉、「学習」でその章だけ出題)
+    const chs = chapterList(); if (collapsed === null) collapsed = new Set(chs.slice(0, -1).map((c) => c.n));
+    const by = new Map(); l.forEach((w) => by.set(w._ch, [...(by.get(w._ch) || []), w]));
+    html = chs.filter((c) => by.has(c.n)).map((c) => {
+      const items = by.get(c.n), weak = items.filter((w) => w.wrong > w.correct).length, open = !collapsed.has(c.n);
+      return `<li class="chh"><button class="chtog" data-ch="${c.n}" aria-expanded="${open}">${open ? "▼" : "▶"} 第${c.n}章 <small>No.${c.lo}〜${c.hi}</small></button><span class="stat">${c.count}語${weak ? ` ・ 苦手${weak}` : ""}</span><button class="link" data-chstudy="${c.n}">学習</button></li>` + (open ? items.map(itemHtml).join("") : "");
+    }).join("");
+  } else html = l.map(itemHtml).join("");
+  $("#list").innerHTML = html || '<li class="ex">単語がありません。追加タブから登録してください。</li>';
 }
 $("#b-q").oninput = renderBook; $("#b-sort").onchange = renderBook; $("#b-group").onchange = renderBook;
 $("#list").onclick = async (e) => {
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.say) return say(t.dataset.say);
+  if (t.dataset.ch) { const n = +t.dataset.ch; collapsed.has(n) ? collapsed.delete(n) : collapsed.add(n); return renderBook(); }
+  if (t.dataset.chstudy) { cfg.group = "ch:" + t.dataset.chstudy; saveCfg(); renderStudy(); return show("study"); }
   if (t.dataset.fav) {
     const w = words.find((x) => x.id === t.dataset.fav); w.fav = !w.fav; renderBook();
     const { error } = await sb.from("words").update({ fav: w.fav }).eq("id", w.id);
@@ -269,7 +294,7 @@ $("#list").onclick = async (e) => {
   }
   if (t.dataset.grp) return openGroup(t.dataset.grp);
   const id = t.dataset.del; if (!id || !confirm("削除しますか?")) return;
-  await sb.from("words").delete().eq("id", id); words = words.filter((w) => w.id !== id); renderBook(); renderStudy();
+  await sb.from("words").delete().eq("id", id); words = words.filter((w) => w.id !== id); assignChapters(); renderBook(); renderStudy();
 };
 // グループの選択(チェックで付け外し・新しいグループも作れる)
 let gid = null;
@@ -322,8 +347,9 @@ async function addWords(text, overwrite, useGroup = true) {
   const { list, bad } = parseInput(text), grp = useGroup ? $("#a-group").value.trim() : "";
   if (grp && !hasSrs()) return msg("グループを使うには、先にSQL(migration_002.sql)の実行が必要です。", 6000);
   let ok = 0, skip = 0, tagged = 0; const ng = [...bad];
+  let netErr = false;
   $("#add").disabled = $("#refresh-old").disabled = true;
-  for (const [i, e] of list.entries()) {
+  try { for (const [i, e] of list.entries()) {
     const have = words.find((w) => w.word.toLowerCase() === e.word);
     const tags = grp ? [...new Set([...(have?.tags || []), grp])] : null;
     if (have && !overwrite) { // 登録済み:グループが指定されていれば、グループだけ追加する
@@ -336,18 +362,21 @@ async function addWords(text, overwrite, useGroup = true) {
       msg(`登録中… ${i + 1} / ${list.length}`);
       const r = await sb.functions.invoke("weblio", { body: { word: e.word } });
       if (r.error || r.data?.error) { ng.push(e.word); continue; }
-      data = r.data; await new Promise((done) => setTimeout(done, 800));
+      data = r.data.pos ? r.data : { ...r.data, pos: inferPos({ short: r.data.short }) }; await new Promise((done) => setTimeout(done, 800));
     }
     if (tags) data = { ...data, tags };
     const { error } = have ? await sb.from("words").update(data).eq("id", have.id) : await sb.from("words").insert({ word: e.word, ...data });
     error ? ng.push(e.word) : ok++;
-  }
-  $("#add").disabled = $("#refresh-old").disabled = false;
-  const parts = [ok && `登録完了(${ok}件)`, tagged && `グループに追加 ${tagged}件`, ng.length && `登録できなかった${ng.length}件は入力欄に残しました`].filter(Boolean);
+  } } catch { netErr = true; } finally { $("#add").disabled = $("#refresh-old").disabled = false; }
+  const parts = [ok && `登録完了(${ok}件)`, tagged && `グループに追加 ${tagged}件`, ng.length && `登録できなかった${ng.length}件は入力欄に残しました`, netErr && "通信エラーで途中までです。もう一度押してください"].filter(Boolean);
   msg(parts.length ? parts.join(" ・ ") : skip ? "新しく登録する単語はありませんでした(登録済み)" : "", 5000);
   $("#words").value = ng.join("\n");
   const { data } = await sb.from("words").select("*").order("created_at", { ascending: false });
-  if (data) words = data; renderStudy(); renderBook();
+  if (data) words = data; assignChapters(); renderStudy(); renderBook();
 }
 $("#add").onclick = () => addWords($("#words").value, $("#overwrite").checked);
-$("#refresh-old").onclick = () => addWords(words.filter(isOld).map((w) => w.word).join("\n"), true, false);
+$("#refresh-old").onclick = async () => {
+  const targets = words.filter(isOld);
+  await addWords(targets.map((w) => w.word).join("\n"), true, false);
+  targets.forEach((w) => tried.add(w.id)); saveTried(); renderStudy(); // 直らなかった単語は、追加タブの入力欄に残る
+};
