@@ -69,7 +69,6 @@ dialog{width:min(92vw,420px);border:1px solid var(--line);border-radius:14px;bac
       <button class="pri" id="start-review">今日の復習を始める</button></div>
     <div class="card" id="migrate" hidden><h2>ひと手間だけ必要です</h2><p class="hint" style="margin:0">今日の復習とグループ分けを使うには、Supabaseの SQL Editor に <code>supabase/migration_002.sql</code> の中身を貼って Run してください(1回だけ)。</p></div>
     <div class="stats"><div><b id="n-all">0</b><span>全単語</span></div><div><b id="n-new">0</b><span>未学習</span></div><div><b id="n-weak">0</b><span>苦手</span></div></div>
-    <div class="seg" id="mode-seg" role="tablist"><button role="tab" data-mode="card">フラッシュカード</button><button role="tab" data-mode="quiz">4択クイズ</button></div>
     <div class="card"><h2>出題範囲(カード・4択共通)</h2>
       <label for="s-group">章・グループ</label><select id="s-group"></select>
       <label for="s-range">範囲</label><select id="s-range"><option value="all">すべての単語</option><option value="weak">苦手な単語(誤答が多い)</option><option value="new">まだ解いていない単語</option><option value="missed">一度でも間違えた単語</option></select>
@@ -78,6 +77,7 @@ dialog{width:min(92vw,420px);border:1px solid var(--line);border-radius:14px;bac
       <p id="s-info" class="hint" style="margin:12px 0 0"></p>
       <label class="chk"><input type="checkbox" id="s-autofav">「わからない」にした単語を、自動でお気に入りに入れる</label>
     </div>
+    <div class="seg" id="mode-seg" role="tablist"><button role="tab" data-mode="card">フラッシュカード</button><button role="tab" data-mode="quiz">4択クイズ</button></div>
     <div class="card" id="m-card"><h2>フラッシュカード</h2>
       <label for="s-front">カードの表面</label><select id="s-front"><option value="en">英語</option><option value="ja">日本語</option><option value="mix">ミックス</option></select>
       <p class="hint" style="margin:16px 0 0">「わからない」にすると: ① 苦手として記録され、出題で優先されます ② 今日の復習にすぐ出ます ③ 最後に一覧が出て、そのカードだけをやり直せます。「わかる」にすると、次に出るまでの間隔が延びます。</p>
@@ -100,6 +100,8 @@ dialog{width:min(92vw,420px);border:1px solid var(--line);border-radius:14px;bac
     <ul class="wl bk" id="list"></ul>
   </section>
   <section id="v-add" hidden><div class="card"><h2>単語を追加</h2>
+    <label class="sec" id="ocr-btn" style="display:flex;align-items:center;justify-content:center;margin:0;font-size:1rem">画像から単語を読み取る<input id="ocr-file" type="file" accept="image/*" multiple hidden></label>
+    <p class="hint" style="margin:8px 0 0">表や一覧の写真・スクショから、英単語と訳を読み取って、下の入力欄に入れます。直してから追加してください。</p>
     <label for="words">1行に1単語。訳も書くと、Weblioを使わずそのまま登録します</label>
     <textarea id="words" placeholder="increase&#10;improve 改善する&#10;reduce 動詞 減らす、削減する"></textarea>
     <label for="a-group">グループ(任意。今回の単語にまとめて付けます)</label><input id="a-group" type="text" placeholder="例: 第3章">
@@ -113,5 +115,5 @@ dialog{width:min(92vw,420px);border:1px solid var(--line);border-radius:14px;bac
   <label for="g-new">新しいグループ名</label><input id="g-new" type="text" placeholder="例: 第3章">
   <div class="row" style="margin-top:16px"><button class="sec" id="g-cancel">キャンセル</button><button class="pri" id="g-save" style="margin-top:0">保存</button></div></dialog>
 <nav id="tabs" hidden><button data-tab="study">学習</button><button data-tab="book">単語帳</button><button data-tab="add">追加</button></nav>
-<script type="module" src="app.js?v=20261219"></script>
+<script type="module" src="app.js?v=20261219c"></script>
 </body></html>

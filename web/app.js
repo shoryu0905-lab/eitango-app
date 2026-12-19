@@ -20,7 +20,7 @@ const dispJa = (w) => {
   return sh(w);
 };
 const tagsOf = (w) => { const t = [...new Set((w.meaning || "").split(" / ").map((g) => POSL.exec(g)?.[1]).filter(Boolean))]; return t.length ? t : w.pos ? [w.pos] : []; };
-const guessPos = (ja = "") => /(が|けれども|けれど|ので|のに)$/.test(ja) ? "接続詞" : /(する|た|[うくぐすつぬぶむる])$/.test(ja) ? "動詞" : /[いなの]$/.test(ja) ? "形容詞" : /に$/.test(ja) ? "副詞" : "名詞";
+const guessPos = (ja = "") => /(が|けれども|けれど|ので|のに)$/.test(ja) ? "接続詞" : /(する|た|[うくぐすつぬぶむる])$/.test(ja) ? "動詞" : /[いなのだ]$/.test(ja) ? "形容詞" : /に$/.test(ja) ? "副詞" : "名詞";
 const inferPos = (w) => w.pos || (/(過去形|過去分詞|現在分詞|三人称)/.test(w.short || "") ? "動詞" : guessPos(splitJa(clean(w.short))[0]));
 const isOld = (w) => !tried.has(w.id) && (!w.pos || splitJa(w.short).length > 3 || (w.meaning || "").length > 100 || /の(過去形|過去分詞|現在分詞|三人称単数|複数形|比較級|最上級)/.test(w.short || ""));
 
@@ -46,7 +46,8 @@ const chapterList = () => {
 const cleanSrc = (t) => String(t || "").replace(/\s+[-－―–]\s+[^-－―–]*$/, "").trim();
 const hl = (en, word) => { const e = esc(en), k = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); return e.replace(new RegExp("\\b(" + k + "\\w*)", "gi"), "<mark>$1</mark>"); };
 const pickEx = (w) => { const l = w.examples || [], re = new RegExp("\\b" + w.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"); return l.find((x) => re.test(x.en)) || l[0]; };
-const exHtml = (w, ex) => ex && ex.en ? `<div class="exb"><p class="exe">${hl(ex.en, w.word)}</p>${cleanSrc(ex.ja) ? `<p class="exj">${esc(cleanSrc(ex.ja))}</p>` : ""}</div>` : "";
+const noListen = (t) => String(t || "").replace(/\s*発音を聞く\s*/g, " ").trim();
+const exHtml = (w, ex) => ex && ex.en ? `<div class="exb"><p class="exe">${hl(noListen(ex.en), w.word)}</p>${cleanSrc(noListen(ex.ja)) ? `<p class="exj">${esc(cleanSrc(noListen(ex.ja)))}</p>` : ""}</div>` : "";
 const msg = (t, ms) => { $("#msg").textContent = t || ""; clearTimeout(msg.t); if (ms) msg.t = setTimeout(() => ($("#msg").textContent = ""), ms); };
 const say = (t) => { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "en-US"; speechSynthesis.speak(u); } catch {} };
 if (!SUPABASE_URL) msg("web/config.js に Supabase の URL と鍵を設定してください。");
@@ -147,7 +148,7 @@ $("#start-card").onclick = () => startCards(pool().map((w) => ({ w, front: pick(
 $("#start-review").onclick = () => { const { dueL, fresh } = reviewPool(); startCards([...dueL, ...fresh].slice(0, 30).map((w) => ({ w, front: pick("front", cfg.front) })), "review"); };
 
 // ---- 4択クイズ ----
-function startQuiz(items) { quiz = { items, i: 0, score: 0, wrong: [], done: false, fb: false }; show("quiz"); renderQ(); }
+function startQuiz(items) { quiz = { items, total: items.length, i: 0, score: 0, wrong: [], done: false, fb: false }; show("quiz"); renderQ(); }
 const optsHtml = (it) => it.opts.map((o, i) => `<button class="opt" data-id="${o.id}"><kbd>${i + 1}</kbd>${esc(it.dir === "en" ? sh(o) : o.word)}</button>`).join("");
 function renderQ() {
   const it = quiz.items[quiz.i]; if (!it) return renderResult();
@@ -180,7 +181,7 @@ function choose(id) { // id === null は「わからない」
 function next() { if (!quiz.done) return; quiz.i++; renderQ(); }
 function renderResult() {
   const n = quiz.items.length;
-  $("#v-result").innerHTML = `<div class="card"><p class="hint">結果</p><p class="score">${quiz.score} / ${n}</p><p>正答率 ${Math.round((quiz.score / n) * 100)}%</p>
+  $("#v-result").innerHTML = `<div class="card"><p class="hint">結果${quiz.total > n ? `(途中で終了: ${n} / ${quiz.total}問)` : ""}</p><p class="score">${quiz.score} / ${n}</p><p>正答率 ${Math.round((quiz.score / n) * 100)}%</p>
     ${quiz.wrong.length ? `<h2 style="margin-top:20px">間違えた・わからなかった単語</h2><ul class="wl">${quiz.wrong.map((x) => `<li><b>${esc(x.w.word)}</b> ${spkBtn(x.w.word)}<br>${esc(dispJa(x.w))}</li>`).join("")}</ul>` : "<p>全問正解です!</p>"}</div>
     ${quiz.wrong.length ? `<button class="pri" data-act="retry">間違えた問題だけをやり直す(${quiz.wrong.length}問)</button>` : ""}
     <button class="sec" style="width:100%;margin-top:10px" data-act="again">同じ設定でもう一度</button><button class="link" style="width:100%" data-act="back">設定に戻る</button>`;
@@ -188,7 +189,7 @@ function renderResult() {
 }
 
 // ---- フラッシュカード(右スワイプ=わかる / 左スワイプ=わからない / タップで裏返す) ----
-function startCards(items, mode = "card") { fc = { items, mode, i: 0, known: [], unknown: [], flipped: false, busy: false }; show("card"); renderCard(); }
+function startCards(items, mode = "card") { fc = { items, mode, total: items.length, i: 0, known: [], unknown: [], flipped: false, busy: false }; show("card"); renderCard(); }
 function renderCard() {
   const it = fc.items[fc.i]; if (!it) return renderCardResult();
   fc.flipped = false; fc.busy = false;
@@ -220,8 +221,8 @@ function markCard(known) {
   record(w, known); if (!known && cfg.autofav && hasSrs()) setFav(w, true); fc.i++; renderCard();
 }
 function renderCardResult() {
-  const n = fc.items.length, u = fc.unknown;
-  $("#v-result").innerHTML = `<div class="card"><p class="hint">${fc.mode === "review" ? "今日の復習の結果" : "フラッシュカードの結果"}</p><p class="score">${fc.known.length} / ${n}</p><p>わかった ${fc.known.length}枚 ・ わからなかった ${u.length}枚</p>
+  const n = fc.known.length + fc.unknown.length, u = fc.unknown;
+  $("#v-result").innerHTML = `<div class="card"><p class="hint">${fc.mode === "review" ? "今日の復習の結果" : "フラッシュカードの結果"}${fc.total > n ? `(途中で終了: ${n} / ${fc.total}枚)` : ""}</p><p class="score">${fc.known.length} / ${n}</p><p>わかった ${fc.known.length}枚 ・ わからなかった ${u.length}枚</p>
     ${u.length ? `<h2 style="margin-top:20px">わからなかった単語</h2><p class="hint">${hasSrs() ? "苦手に記録しました。次の復習にすぐ出ます。" : "苦手に記録しました。"}</p><ul class="wl">${u.map((x) => `<li><button class="star${x.w.fav ? " on" : ""}" data-favw="${x.w.id}" aria-label="お気に入り">★</button><b>${esc(x.w.word)}</b> ${spkBtn(x.w.word)}<br>${esc(dispJa(x.w))}</li>`).join("")}</ul><button class="sec" style="width:100%;margin-top:8px" data-act="favall">わからなかった単語をすべてお気に入りに入れる</button>` : "<p>全部わかりました!</p>"}</div>
     ${u.length ? `<button class="pri" data-act="cretry">わからなかったカードだけをもう一度(${u.length}枚)</button>` : ""}
     <button class="sec" style="width:100%;margin-top:10px" data-act="cagain">同じ設定でもう一度</button><button class="link" style="width:100%" data-act="back">設定に戻る</button>`;
@@ -245,6 +246,12 @@ const endDrag = (e) => {
 $("#v-card").addEventListener("pointerup", endDrag); $("#v-card").addEventListener("pointercancel", endDrag);
 
 // ---- ボタン操作 ----
+function abortSession() { // 途中でやめても、ここまでの結果を表示する(1問も解いていなければ、そのまま戻る)
+  const inQuiz = !$("#v-quiz").hidden, done = inQuiz ? quiz.i + (quiz.done ? 1 : 0) : fc.known.length + fc.unknown.length;
+  if (!done) { renderStudy(); return show("study"); }
+  if (!confirm("ここで終わって、結果を見ますか?(ここまでの結果は保存済みです)")) return;
+  if (inQuiz) { quiz.items = quiz.items.slice(0, done); renderResult(); } else renderCardResult();
+}
 const onAct = (e) => {
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.say) return say(t.dataset.say);
@@ -258,7 +265,7 @@ const onAct = (e) => {
   if (a === "know") markCard(true);
   if (a === "unknown") markCard(false);
   if (a === "reveal") { quiz.shown = true; $("#opts").innerHTML = optsHtml(quiz.items[quiz.i]); }
-  if (a === "abort" && confirm("中断しますか?(ここまでの結果は保存済みです)")) { renderStudy(); show("study"); }
+  if (a === "abort") abortSession();
   if (a === "retry") startQuiz(quiz.wrong.map((x) => ({ w: x.w, dir: x.dir })));
   if (a === "again") $("#start").click();
   if (a === "cretry") startCards(fc.unknown.map((x) => ({ w: x.w, front: x.front })), fc.mode);
@@ -338,7 +345,7 @@ const normPos = (p) => (p === "動詞句" ? "動詞" : p);
 function senseOf(ja) {
   const pm = ja.match(new RegExp(`^(${POSW})[\\s:：]+`));
   const pos = pm ? normPos(pm[1]) : "";
-  return (pm ? ja.slice(pm[0].length) : ja).split(/[、,，;；]\s*/).map((x) => x.trim()).filter(Boolean).map((x) => ({ pos: pos || guessPos(x), ja: x }));
+  return (pm ? ja.slice(pm[0].length) : ja).split(/[、,，;；]\s*/).map((x) => x.trim()).filter(Boolean).map((x) => ({ pos: pos || guessPos(x.replace(/[（(][^）)]*[）)]\s*$/, "")), ja: x }));
 }
 function parseInput(text) {
   const map = new Map(), bad = []; let cur = null;
@@ -346,7 +353,7 @@ function parseInput(text) {
     const t = raw.trim(); if (!t) continue;
     const m = t.search(JA);
     if (m < 0) { const w = t.toLowerCase(); cur = map.get(w) || { word: w, senses: [] }; map.set(w, cur); continue; }
-    const w = t.slice(0, m).replace(/[\s,，、:：=＝]+$/, "").toLowerCase();
+    const w = t.slice(0, m).replace(/[\s,，、:：=＝~∼～]+$/, "").toLowerCase();
     if (w) { cur = map.get(w) || { word: w, senses: [] }; map.set(w, cur); }
     if (!cur) { bad.push(t); continue; }
     cur.senses.push(...senseOf(t.slice(m).replace(/^[\s,，、:：=＝]+/, "")));
@@ -394,4 +401,63 @@ $("#refresh-old").onclick = async () => {
   const targets = words.filter(isOld);
   await addWords(targets.map((w) => w.word).join("\n"), true, false);
   targets.forEach((w) => tried.add(w.id)); saveTried(); renderStudy(); // 直らなかった単語は、追加タブの入力欄に残る
+};
+
+// ---- 画像から単語を読み取る(ブラウザ内OCR。無料・画像は端末の外に出ません) ----
+const hasJa = (t) => /[\u3040-\u30ff\u3400-\u9fff]/.test(t);
+const OCR_NOISE = /^(意味・語法|意味|英単語|例文|お気に入り|品詞|語法|単語|例)$|お気に入り|英単語|No\.?\s*\d/;
+// 位置が近い行を縦の列にまとめ、「左端の主要な列」のx座標を返す(左にある小さなノイズは無視する)
+const colX = (arr, tol) => {
+  if (!arr.length) return 0;
+  const cl = []; for (const a of [...arr].sort((p, q) => p.x - q.x)) { const c = cl.find((k) => Math.abs(k.x - a.x) < tol); c ? c.n++ : cl.push({ x: a.x, n: 1 }); }
+  const big = Math.max(...cl.map((k) => k.n));
+  return (cl.find((k) => k.n >= Math.max(3, big * 0.3)) || cl[0]).x;
+};
+// 訳の整形: 文字間の空白を除き、頭の「〜」が「ー」に化けるのを直し、末尾のゴミを消す
+const fixJa = (t) => t.replace(/([\u3000-\u9fff\uff00-\uffef)）])\s+(?=[\u3000-\u9fff\uff00-\uffef(（])/g, "$1").replace(/([(（])\s+/g, "$1").replace(/\s+([)）])/g, "$1")
+  .replace(/^[ーｰ~∼～−–—]+/, "〜").replace(/[~∼～]/g, "〜").replace(/\s+[A-Za-z0-9|:;.,!_]+$/, "").trim();
+// OCRの行(位置つき)から「英単語 → 訳」の組を作る。左の列=英単語、その右(または下)の日本語=訳。例文の列は使わない。
+function rowsFromLines(lines, W) {
+  const L = lines.map((l) => ({ t: l.text.replace(/([\u3000-\u9fff\uff00-\uffef])\s+(?=[\u3000-\u9fff\uff00-\uffef])/g, "$1").replace(/\s+/g, " ").trim(), x: l.bbox.x0, y0: l.bbox.y0, y1: l.bbox.y1 })).filter((l) => l.t);
+  const ens = L.filter((l) => !hasJa(l.t) && /^[A-Za-z][A-Za-z'’ -]+$/.test(l.t) && l.t.split(" ").length <= 4);
+  const jas = L.filter((l) => hasJa(l.t) && !OCR_NOISE.test(l.t.replace(/\s/g, "")));
+  if (!ens.length) return [];
+  const tol = W * 0.08, ex = colX(ens, tol), jx = colX(jas, tol);
+  const ws = ens.filter((l) => Math.abs(l.x - ex) < tol).sort((a, b) => a.y0 - b.y0), col = jas.filter((l) => Math.abs(l.x - jx) < tol);
+  const lh = ws.map((l) => l.y1 - l.y0).sort((a, b) => a - b)[Math.floor(ws.length / 2)] || 30;
+  return ws.map((w, i) => {
+    const top = w.y0 - lh * 1.3, bot = i + 1 < ws.length ? ws[i + 1].y0 - lh * 1.3 : Infinity; // 訳が単語より少し上に読み取られることがあるので余裕を持たせる
+    const ja = fixJa(col.filter((j) => j.y0 >= top && j.y0 < bot).sort((a, b) => a.y0 - b.y0 || a.x - b.x).map((j) => j.t).join(" "));
+    return { word: w.t.replace(/\s+/g, " "), ja };
+  });
+}
+let tessP = null;
+const loadTesseract = () => {
+  if (!tessP) tessP = new Promise((ok, ng) => { if (window.Tesseract) return ok(); const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"; sc.onload = ok; sc.onerror = () => ng(new Error("load")); document.head.append(sc); });
+  return tessP;
+};
+async function prepImage(file) { // 大きすぎる写真は縮小し、暗い画面(ダークモード)は色を反転して読みやすくする
+  const bmp = await createImageBitmap(file), sc = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
+  const x = c.getContext("2d"); x.drawImage(bmp, 0, 0, c.width, c.height);
+  const d = x.getImageData(0, 0, c.width, c.height), a = d.data; let sum = 0, n = 0;
+  for (let i = 0; i < a.length; i += 40) { sum += (a[i] + a[i + 1] + a[i + 2]) / 3; n++; }
+  if (sum / n < 110) { for (let i = 0; i < a.length; i += 4) { a[i] = 255 - a[i]; a[i + 1] = 255 - a[i + 1]; a[i + 2] = 255 - a[i + 2]; } x.putImageData(d, 0, 0); }
+  return c;
+}
+$("#ocr-file").onchange = async (e) => {
+  const files = [...e.target.files]; e.target.value = ""; if (!files.length) return;
+  let worker;
+  try {
+    msg("読み取りの準備中…(初回は日本語のデータを読み込むため、少し時間がかかります)");
+    await loadTesseract();
+    worker = await Tesseract.createWorker("eng+jpn", 1, { logger: (m) => { if (m.status === "recognizing text") msg(`読み取り中… ${Math.round(m.progress * 100)}%`); } });
+    await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.SPARSE_TEXT }); // 表や一覧のように、文字がばらばらに並ぶ画像向け
+    const out = [];
+    for (const f of files) { const c = await prepImage(f); const { data } = await worker.recognize(c); out.push(...rowsFromLines(data.lines, c.width)); }
+    const cur = $("#words").value.trim();
+    $("#words").value = (cur ? cur + "\n" : "") + out.map((r) => (r.ja ? `${r.word} ${r.ja}` : r.word)).join("\n");
+    msg(out.length ? `${out.length}語を読み取りました。内容を確認・修正して「追加する」を押してください。` : "単語を読み取れませんでした。文字がはっきり写った画像で、もう一度試してください。", 10000);
+  } catch { msg("読み取りに失敗しました。通信を確認して、もう一度試してください。", 8000); }
+  finally { try { await worker?.terminate(); } catch {} }
 };
