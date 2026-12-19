@@ -71,7 +71,7 @@ async function setFav(w, v) { // お気に入りの付け外し(列が無けれ�
 }
 
 let words = [], quiz = null, fc = null;
-const DEF = { dir: "en", range: "all", count: "10", order: "weak", instant: true, hide: true, front: "en", group: "all", fresh: "5", mode: "card", autofav: false, cardex: true };
+const DEF = { dir: "en", range: "all", count: "10", order: "weak", instant: true, hide: true, front: "en", group: "all", fresh: "5", mode: "card", autofav: false, cardex: true, limit: "0", addex: true };
 let cfg = { ...DEF };
 try { cfg = { ...DEF, ...JSON.parse(localStorage.getItem("cfg") || "{}") }; } catch {}
 const saveCfg = () => { try { localStorage.setItem("cfg", JSON.stringify(cfg)); } catch {} };
@@ -136,8 +136,9 @@ function renderStudy() {
   $("#n-all").textContent = words.length;
   $("#n-new").textContent = words.filter((w) => w.correct + w.wrong === 0).length;
   $("#n-weak").textContent = words.filter((w) => w.wrong > w.correct).length;
-  ["dir", "range", "count", "order", "front", "fresh"].forEach((k) => ($("#s-" + k).value = cfg[k]));
+  ["dir", "range", "count", "order", "front", "fresh", "limit"].forEach((k) => ($("#s-" + k).value = cfg[k]));
   ["instant", "hide", "autofav", "cardex"].forEach((k) => ($("#s-" + k).checked = cfg[k]));
+  $("#a-ex").checked = cfg.addex;
   $("#m-card").hidden = cfg.mode !== "card"; $("#m-quiz").hidden = cfg.mode !== "quiz";
   $$("#mode-seg button").forEach((b) => { const on = b.dataset.mode === cfg.mode; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
   const old = words.filter(isOld);
@@ -155,7 +156,7 @@ function renderStudy() {
   $("#start-card").disabled = !n;
   $("#start").disabled = words.length < 4 || !n;
 }
-["dir", "range", "count", "order", "front", "group", "fresh"].forEach((k) => ($("#s-" + k).onchange = (e) => { cfg[k] = e.target.value; saveCfg(); renderStudy(); }));
+["dir", "range", "count", "order", "front", "group", "fresh", "limit"].forEach((k) => ($("#s-" + k).onchange = (e) => { cfg[k] = e.target.value; saveCfg(); renderStudy(); }));
 ["instant", "hide", "autofav", "cardex"].forEach((k) => ($("#s-" + k).onchange = (e) => { cfg[k] = e.target.checked; saveCfg(); }));
 $("#mode-seg").onclick = (e) => { const b = e.target.closest("button"); if (b) { cfg.mode = b.dataset.mode; saveCfg(); renderStudy(); } };
 const pick = (key, val) => (val === "mix" ? (Math.random() < 0.5 ? "en" : "ja") : val);
@@ -172,33 +173,34 @@ function renderQ() {
   const cand = words.filter((x) => x.id !== w.id && sh(x) !== sh(w));
   const same = shuffle(cand.filter((x) => inferPos(x) === inferPos(w))); // 同じ品詞を優先
   it.opts = shuffle([w, ...same.concat(shuffle(cand.filter((x) => !same.includes(x)))).slice(0, 3)]);
-  quiz.done = false; quiz.fb = false; quiz.shown = !cfg.hide;
+  stopTimer(); quiz.done = false; quiz.fb = false; quiz.shown = !cfg.hide;
   $("#v-quiz").innerHTML = `<div class="top"><button class="link" data-act="abort">中断</button><span>${quiz.i + 1} / ${quiz.items.length}</span></div>
     <div class="bar"><i style="width:${(quiz.i / quiz.items.length) * 100}%"></i></div>
+    ${+cfg.limit ? '<div class="tbar"><i id="tbari"></i></div><p class="hint" id="tleft" style="margin:4px 0 0;text-align:right"></p>' : ""}
     <p class="q">${esc(en ? w.word : sh(w))}${en ? " " + spkBtn(w.word) : ""}</p>
     <p class="hint">${en ? "意味を選んでください" : "英単語を選んでください"}</p>
     <div id="opts">${quiz.shown ? optsHtml(it) : '<button class="pri" data-act="reveal">選択肢を表示する</button>'}</div>
     <button class="sec" style="width:100%;margin-top:6px" data-act="idk">わからない</button><div id="fb"></div>`;
-  saveSession();
+  startTimer(); saveSession();
 }
-function choose(id) { // id === null は「わからない」
-  if (quiz.done) return; quiz.done = true;
+function choose(id, timeout = false) { // id === null は「わからない」(timeout は時間切れ)
+  if (quiz.done) return; quiz.done = true; stopTimer();
   const it = quiz.items[quiz.i], w = it.w, ok = id === w.id, idk = id === null;
   ok ? quiz.score++ : quiz.wrong.push(it);
   record(w, ok);
-  if (idk && cfg.autofav && hasSrs()) setFav(w, true);
+  if (idk && !timeout && cfg.autofav && hasSrs()) setFav(w, true);
   saveSession();
   if (!cfg.instant && !idk) { quiz.i++; return renderQ(); }
   if (!quiz.shown) { quiz.shown = true; $("#opts").innerHTML = optsHtml(it); }
   $('[data-act="idk"]')?.remove();
   $$("#v-quiz .opt").forEach((b) => { b.disabled = true; if (b.dataset.id === w.id) b.classList.add("ok"); else if (b.dataset.id === id) b.classList.add("ng"); });
   const ex = pickEx(w); quiz.fb = true;
-  $("#fb").innerHTML = `<p class="${ok ? "okt" : "ngt"}">${ok ? "正解!" : idk ? "答えを確認しましょう" : "不正解"}</p><p><b>${esc(w.word)}</b> ${spkBtn(w.word)}<br>${esc(dispJa(w))}</p>
+  $("#fb").innerHTML = `<p class="${ok ? "okt" : "ngt"}">${ok ? "正解!" : timeout ? "時間切れ" : idk ? "答えを確認しましょう" : "不正解"}</p><p><b>${esc(w.word)}</b> ${spkBtn(w.word)}<br>${esc(dispJa(w))}</p>
     ${exHtml(w, ex)}<button class="pri" data-act="next">次へ(Enter)</button>`;
 }
 function next() { if (!quiz.done) return; quiz.i++; renderQ(); }
 function renderResult() {
-  clearSession();
+  stopTimer(); clearSession();
   const n = quiz.items.length;
   $("#v-result").innerHTML = `<div class="card"><p class="hint">結果${quiz.total > n ? `(途中で終了: ${n} / ${quiz.total}問)` : ""}</p><p class="score">${quiz.score} / ${n}</p><p>正答率 ${Math.round((quiz.score / n) * 100)}%</p>
     ${quiz.wrong.length ? `<h2 style="margin-top:20px">間違えた・わからなかった単語</h2><ul class="wl">${quiz.wrong.map((x) => `<li><b>${esc(x.w.word)}</b> ${spkBtn(x.w.word)}<br>${esc(dispJa(x.w))}</li>`).join("")}</ul>` : "<p>全問正解です!</p>"}</div>
@@ -243,7 +245,7 @@ function renderCardResult() {
   clearSession();
   const n = fc.known.length + fc.unknown.length, u = fc.unknown;
   $("#v-result").innerHTML = `<div class="card"><p class="hint">${fc.mode === "review" ? "今日の復習の結果" : "フラッシュカードの結果"}${fc.total > n ? `(途中で終了: ${n} / ${fc.total}枚)` : ""}</p><p class="score">${fc.known.length} / ${n}</p><p>わかった ${fc.known.length}枚 ・ わからなかった ${u.length}枚</p>
-    ${u.length ? `<h2 style="margin-top:20px">わからなかった単語</h2><p class="hint">${hasSrs() ? "苦手に記録しました。次の復習にすぐ出ます。" : "苦手に記録しました。"}</p><ul class="wl">${u.map((x) => `<li><button class="star${x.w.fav ? " on" : ""}" data-favw="${x.w.id}" aria-label="お気に入り">★</button><b>${esc(x.w.word)}</b> ${spkBtn(x.w.word)}<br>${esc(dispJa(x.w))}</li>`).join("")}</ul><button class="sec" style="width:100%;margin-top:8px" data-act="favall">わからなかった単語をすべてお気に入りに入れる</button>` : "<p>全部わかりました!</p>"}</div>
+    ${u.length ? `<h2 style="margin-top:20px">わからなかった単語</h2><p class="hint">${hasSrs() ? "苦手に記録しました。次の復習にすぐ出ます。" : "苦手に記録しました。"}${cfg.autofav && hasSrs() ? " お気に入りにも入れました。" : ""}</p><ul class="wl">${u.map((x) => `<li><button class="star${x.w.fav ? " on" : ""}" data-favw="${x.w.id}" aria-label="お気に入り">★</button><b>${esc(x.w.word)}</b> ${spkBtn(x.w.word)}<br>${esc(dispJa(x.w))}</li>`).join("")}</ul>${cfg.autofav && hasSrs() ? "" : '<button class="sec" style="width:100%;margin-top:8px" data-act="favall">わからなかった単語をすべてお気に入りに入れる</button>'}` : "<p>全部わかりました!</p>"}</div>
     ${u.length ? `<button class="pri" data-act="cretry">わからなかったカードだけをもう一度(${u.length}枚)</button>` : ""}
     <button class="sec" style="width:100%;margin-top:10px" data-act="cagain">同じ設定でもう一度</button><button class="link" style="width:100%" data-act="back">設定に戻る</button>`;
   show("result");
@@ -268,7 +270,7 @@ $("#v-card").addEventListener("pointerup", endDrag); $("#v-card").addEventListen
 // ---- ボタン操作 ----
 function abortSession() { // 途中でやめても、ここまでの結果を表示する(1問も解いていなければ、そのまま戻る)
   const inQuiz = !$("#v-quiz").hidden, done = inQuiz ? quiz.i + (quiz.done ? 1 : 0) : fc.known.length + fc.unknown.length;
-  if (!done) { clearSession(); renderStudy(); return show("study"); }
+  if (!done) { stopTimer(); clearSession(); renderStudy(); return show("study"); }
   if (!confirm("ここで終わって、結果を見ますか?(ここまでの結果は保存済みです)")) return;
   if (inQuiz) { quiz.items = quiz.items.slice(0, done); renderResult(); } else renderCardResult();
 }
@@ -402,7 +404,7 @@ function manualOf(e) {
 async function addWords(text, overwrite, useGroup = true) {
   const { list, bad } = parseInput(text), grp = useGroup ? $("#a-group").value.trim() : "";
   if (grp && !hasSrs()) return msg("グループを使うには、先にSQL(migration_002.sql)の実行が必要です。", 6000);
-  let ok = 0, skip = 0, tagged = 0; const ng = [...bad];
+  let ok = 0, skip = 0, tagged = 0; const ng = [...bad], skipEx = new Set();
   let netErr = false;
   $("#add").disabled = $("#refresh-old").disabled = true;
   try { for (const [i, e] of list.entries()) {
@@ -416,23 +418,27 @@ async function addWords(text, overwrite, useGroup = true) {
     let data = manualOf(e);
     if (data) { // 自分の訳で登録する場合も、例文はWeblioから付ける(すでに例文がある単語の例文は消さない)
       if (have && (have.examples || []).length) delete data.examples;
-      else { msg(`登録中… ${i + 1} / ${list.length}`); data.examples = await fetchExamples(e.word); await sleep(800); }
+      else if (cfg.addex) { msg(`登録中… ${i + 1} / ${list.length}`); data.examples = await fetchExamples(e.word); await sleep(800); }
+      else if (have) delete data.examples; // 例文を付けない設定:すでにある単語の例文には触らない
     }
     if (!data) {
       msg(`登録中… ${i + 1} / ${list.length}`);
       const r = await sb.functions.invoke("weblio", { body: { word: e.word } });
       if (r.error || r.data?.error) { ng.push(e.word); continue; }
       data = r.data.pos ? r.data : { ...r.data, pos: inferPos({ short: r.data.short }) }; await new Promise((done) => setTimeout(done, 800));
+      if (!cfg.addex) { if (have) { const { examples, ...rest } = data; data = rest; } else data = { ...data, examples: [] }; } // 例文を付けない設定
     }
     if (tags) data = { ...data, tags };
     const { error } = have ? await sb.from("words").update(data).eq("id", have.id) : await sb.from("words").insert({ word: e.word, ...data });
-    error ? ng.push(e.word) : ok++;
+    error ? ng.push(e.word) : (ok++, !cfg.addex && !have && skipEx.add(e.word));
   } } catch { netErr = true; } finally { $("#add").disabled = $("#refresh-old").disabled = false; }
   const parts = [ok && `登録完了(${ok}件)`, tagged && `グループに追加 ${tagged}件`, ng.length && `登録できなかった${ng.length}件は入力欄に残しました`, netErr && "通信エラーで途中までです。もう一度押してください"].filter(Boolean);
   msg(parts.length ? parts.join(" ・ ") : skip ? "新しく登録する単語はありませんでした(登録済み)" : "", 5000);
   $("#words").value = ng.join("\n");
   const { data } = await sb.from("words").select("*").order("created_at", { ascending: false });
-  if (data) words = data; assignChapters(); renderStudy(); renderBook();
+  if (data) words = data;
+  if (skipEx.size) { words.filter((w) => skipEx.has(w.word.toLowerCase()) && !(w.examples || []).length).forEach((w) => exTried.add(w.id)); saveExTried(); } // 例文なしで登録した単語は、「例文を付ける」の案内に出さない
+  assignChapters(); renderStudy(); renderBook();
 }
 $("#add").onclick = () => addWords($("#words").value, $("#overwrite").checked);
 $("#refresh-old").onclick = async () => {
@@ -532,7 +538,8 @@ let scrollT = 0;
 window.addEventListener("scroll", () => { clearTimeout(scrollT); scrollT = setTimeout(saveScroll, 400); }, { passive: true });
 window.addEventListener("pagehide", () => { saveScroll(); saveSession(); });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { saveScroll(); saveSession(); return; }
+  if (document.hidden) { saveScroll(); saveSession(); if (quiz?.tick) quiz.pauseAt = Date.now(); return; } // 制限時間は、アプリを離れている間は止める
+  if (quiz?.pauseAt) { quiz.t0 += Date.now() - quiz.pauseAt; quiz.pauseAt = 0; }
   // 戻ってきたとき:5分以上たっていれば、画面は動かさずに単語だけ最新にする(別の端末での変更を反映)
   if (loadedFor && TABS.includes(curView) && Date.now() - lastFetch > 5 * 60e3) loadWords();
 });
@@ -610,3 +617,18 @@ async function copySelected() {
   $("#copy-text").value = text; $("#copydlg").showModal(); // 自動でコピーできないときは、長押しでコピーできるように表示する
 }
 $("#sel-copy").onclick = copySelected; $("#copy-close").onclick = () => $("#copydlg").close();
+
+// ---- 4択の制限時間(1問ごと。時間切れは不正解として記録し、答えを表示する) ----
+function stopTimer() { if (quiz?.tick) { clearInterval(quiz.tick); quiz.tick = 0; } }
+function startTimer() {
+  const sec = +cfg.limit; if (!sec || quiz.done) return;
+  quiz.t0 = Date.now(); quiz.pauseAt = 0;
+  const bar = $("#tbari"), txt = $("#tleft");
+  quiz.tick = setInterval(() => {
+    if (quiz.pauseAt) return;
+    const left = sec * 1000 - (Date.now() - quiz.t0);
+    if (left <= 0) { stopTimer(); return choose(null, true); }
+    bar.style.width = `${(left / (sec * 1000)) * 100}%`; txt.textContent = `残り ${Math.ceil(left / 1000)} 秒`; bar.classList.toggle("warn", left < 3000);
+  }, 100);
+}
+$("#a-ex").onchange = (e) => { cfg.addex = e.target.checked; saveCfg(); };

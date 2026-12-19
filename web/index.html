@@ -53,6 +53,7 @@ dialog{width:min(92vw,420px);border:1px solid var(--line);border-radius:14px;bac
 #selbar{position:fixed;left:0;right:0;bottom:calc(56px + env(safe-area-inset-bottom));z-index:9;background:var(--card);border-top:1px solid var(--line);padding:10px 16px}
 #selbar>*{max-width:560px;margin-left:auto;margin-right:auto}.sb-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
 body.selecting main{padding-bottom:calc(260px + env(safe-area-inset-bottom))}.sb-mid{display:flex;gap:16px;flex-wrap:wrap;margin:0 0 6px}.selcb{width:24px;height:24px;flex:none}.bk li.sel{background:color-mix(in srgb,var(--acc) 12%,var(--card))}
+.tbar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:8px}.tbar i{display:block;height:100%;width:100%;background:var(--acc)}.tbar i.warn{background:var(--ng)}
 </style></head><body>
 <header><b>マイ単語帳クイズ</b><div class="who"><small id="who"></small><button class="link" id="logout" hidden>ログアウト</button></div></header>
 <p id="msg" role="status"></p>
@@ -89,9 +90,10 @@ body.selecting main{padding-bottom:calc(260px + env(safe-area-inset-bottom))}.sb
     </div>
     <div class="card" id="m-quiz"><h2>4択クイズ</h2>
       <label for="s-dir">出題方式</label><select id="s-dir"><option value="en">英語 → 日本語</option><option value="ja">日本語 → 英語</option><option value="mix">ミックス</option></select>
+      <label for="s-limit">制限時間(1問あたり)</label><select id="s-limit"><option value="0">なし</option><option value="5">5秒</option><option value="10">10秒</option><option value="15">15秒</option><option value="30">30秒</option></select>
       <label class="chk"><input type="checkbox" id="s-instant">1問ごとに正解・不正解を表示する</label>
       <label class="chk"><input type="checkbox" id="s-hide">選択肢は、タップするまで隠す</label>
-      <p class="hint" style="margin:16px 0 0">「わからない」ボタンは不正解として記録され、正解を確認できます。</p>
+      <p class="hint" style="margin:16px 0 0">「わからない」ボタンは不正解として記録され、正解を確認できます。制限時間を過ぎたときも、不正解になります。</p>
       <button class="pri" id="start">4択クイズを始める</button>
     </div>
   </section>
@@ -101,7 +103,7 @@ body.selecting main{padding-bottom:calc(260px + env(safe-area-inset-bottom))}.sb
   <section id="v-book" hidden>
     <div class="row"><input id="b-q" type="text" placeholder="検索(英語・日本語)" aria-label="検索"><select id="b-sort" aria-label="並び替え"><option value="new">章ごと(登録順)</option><option value="latest">新しい順</option><option value="abc">アルファベット順</option><option value="weak">苦手順</option></select></div>
     <select id="b-group" aria-label="グループ" style="margin-top:8px"></select>
-    <button class="sec" id="b-sel" style="width:100%;margin-top:8px">選択して削除</button>
+    <button class="sec" id="b-sel" style="width:100%;margin-top:8px">選択</button>
     <ul class="wl bk" id="list"></ul>
   </section>
   <section id="v-add" hidden><div class="card"><h2>単語を追加</h2>
@@ -110,6 +112,7 @@ body.selecting main{padding-bottom:calc(260px + env(safe-area-inset-bottom))}.sb
     <label for="words">1行に1単語。訳も書くと、Weblioを使わずそのまま登録します</label>
     <textarea id="words" placeholder="increase&#10;improve 改善する&#10;reduce 動詞 減らす、削減する"></textarea>
     <label for="a-group">グループ(任意。今回の単語にまとめて付けます)</label><input id="a-group" type="text" placeholder="例: 第3章">
+    <label class="chk"><input type="checkbox" id="a-ex">追加するときに、例文も付ける</label>
     <label class="chk"><input type="checkbox" id="overwrite">登録済みの単語も上書きする(取り直し・訳の修正)</label>
     <button class="pri" id="add">追加する</button>
     <p class="hint" style="margin-top:12px">訳は同じ行に書いても(improve 改善する)、英語の次の行に日本語だけの行で書いても登録できます。「動詞：」「名詞：」など品詞を頭に付けられます。訳が無い単語はWeblioで調べます。登録済みの単語は、上書きにチェックしない限りスキップします。</p>
@@ -125,5 +128,5 @@ body.selecting main{padding-bottom:calc(260px + env(safe-area-inset-bottom))}.sb
   <div class="sb-mid"><button class="link" id="sel-fav">★だけ選択</button><button class="link" id="sel-nofav">★以外を選択</button><button class="link" id="sel-copy">選択をコピー</button></div>
   <div class="row"><button class="sec" id="sel-done">完了</button><button class="pri" id="sel-del" style="margin-top:0;background:var(--ng)" disabled>選択した単語を削除</button></div></div>
 <nav id="tabs" hidden><button data-tab="study">学習</button><button data-tab="book">単語帳</button><button data-tab="add">追加</button></nav>
-<script type="module" src="app.js?v=20261219h"></script>
+<script type="module" src="app.js?v=20261219i"></script>
 </body></html>
