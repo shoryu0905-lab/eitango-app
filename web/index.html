@@ -83,6 +83,7 @@ body.selecting main{padding-bottom:calc(260px + env(safe-area-inset-bottom))}.sb
     <div class="seg" id="mode-seg" role="tablist"><button role="tab" data-mode="card">フラッシュカード</button><button role="tab" data-mode="quiz">4択クイズ</button></div>
     <div class="card" id="m-card"><h2>フラッシュカード</h2>
       <label for="s-front">カードの表面</label><select id="s-front"><option value="en">英語</option><option value="ja">日本語</option><option value="mix">ミックス</option></select>
+      <label class="chk"><input type="checkbox" id="s-cardex">カードの裏に例文を表示する</label>
       <p class="hint" style="margin:16px 0 0">「わからない」にすると: ① 苦手として記録され、出題で優先されます ② 今日の復習にすぐ出ます ③ 最後に一覧が出て、そのカードだけをやり直せます。「わかる」にすると、次に出るまでの間隔が延びます。</p>
       <button class="pri" id="start-card">フラッシュカードを始める</button>
     </div>
@@ -124,5 +125,5 @@ body.selecting main{padding-bottom:calc(260px + env(safe-area-inset-bottom))}.sb
   <div class="sb-mid"><button class="link" id="sel-fav">★だけ選択</button><button class="link" id="sel-nofav">★以外を選択</button><button class="link" id="sel-copy">選択をコピー</button></div>
   <div class="row"><button class="sec" id="sel-done">完了</button><button class="pri" id="sel-del" style="margin-top:0;background:var(--ng)" disabled>選択した単語を削除</button></div></div>
 <nav id="tabs" hidden><button data-tab="study">学習</button><button data-tab="book">単語帳</button><button data-tab="add">追加</button></nav>
-<script type="module" src="app.js?v=20261219g"></script>
+<script type="module" src="app.js?v=20261219h"></script>
 </body></html>

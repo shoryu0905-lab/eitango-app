@@ -71,7 +71,7 @@ async function setFav(w, v) { // お気に入りの付け外し(列が無けれ�
 }
 
 let words = [], quiz = null, fc = null;
-const DEF = { dir: "en", range: "all", count: "10", order: "weak", instant: true, hide: true, front: "en", group: "all", fresh: "5", mode: "card", autofav: false };
+const DEF = { dir: "en", range: "all", count: "10", order: "weak", instant: true, hide: true, front: "en", group: "all", fresh: "5", mode: "card", autofav: false, cardex: true };
 let cfg = { ...DEF };
 try { cfg = { ...DEF, ...JSON.parse(localStorage.getItem("cfg") || "{}") }; } catch {}
 const saveCfg = () => { try { localStorage.setItem("cfg", JSON.stringify(cfg)); } catch {} };
@@ -137,7 +137,7 @@ function renderStudy() {
   $("#n-new").textContent = words.filter((w) => w.correct + w.wrong === 0).length;
   $("#n-weak").textContent = words.filter((w) => w.wrong > w.correct).length;
   ["dir", "range", "count", "order", "front", "fresh"].forEach((k) => ($("#s-" + k).value = cfg[k]));
-  ["instant", "hide", "autofav"].forEach((k) => ($("#s-" + k).checked = cfg[k]));
+  ["instant", "hide", "autofav", "cardex"].forEach((k) => ($("#s-" + k).checked = cfg[k]));
   $("#m-card").hidden = cfg.mode !== "card"; $("#m-quiz").hidden = cfg.mode !== "quiz";
   $$("#mode-seg button").forEach((b) => { const on = b.dataset.mode === cfg.mode; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
   const old = words.filter(isOld);
@@ -156,7 +156,7 @@ function renderStudy() {
   $("#start").disabled = words.length < 4 || !n;
 }
 ["dir", "range", "count", "order", "front", "group", "fresh"].forEach((k) => ($("#s-" + k).onchange = (e) => { cfg[k] = e.target.value; saveCfg(); renderStudy(); }));
-["instant", "hide", "autofav"].forEach((k) => ($("#s-" + k).onchange = (e) => { cfg[k] = e.target.checked; saveCfg(); }));
+["instant", "hide", "autofav", "cardex"].forEach((k) => ($("#s-" + k).onchange = (e) => { cfg[k] = e.target.checked; saveCfg(); }));
 $("#mode-seg").onclick = (e) => { const b = e.target.closest("button"); if (b) { cfg.mode = b.dataset.mode; saveCfg(); renderStudy(); } };
 const pick = (key, val) => (val === "mix" ? (Math.random() < 0.5 ? "en" : "ja") : val);
 $("#start").onclick = () => startQuiz(pool().map((w) => ({ w, dir: pick("dir", cfg.dir) })));
@@ -216,7 +216,7 @@ function renderCard() {
     <div class="bar"><i style="width:${(fc.i / fc.items.length) * 100}%"></i></div>
     <p class="hint" style="margin:8px 0 0;text-align:center">わかる ${fc.known.length} ・ わからない ${fc.unknown.length}</p>
     <div class="fcard" id="fcard"></div>
-    <div style="text-align:center"><button class="link" id="favbtn" data-act="fav"></button></div>
+    <div style="text-align:center"><button class="link" id="favbtn" data-act="fav"></button> <button class="link" id="exbtn" data-act="ex"></button></div>
     <p class="hint" style="text-align:center">タップで裏返す ・ 右へスワイプ=わかる ・ 左へスワイプ=わからない</p>
     <div class="row"><button class="sec" data-act="unknown">← わからない</button><button class="pri" style="margin-top:0" data-act="know">わかる →</button></div>`;
   paintCard(); updateFavBtn(); saveSession();
@@ -225,9 +225,9 @@ function paintCard() {
   const it = fc.items[fc.i], w = it.w, side = fc.flipped ? (it.front === "en" ? "ja" : "en") : it.front, ex = pickEx(w);
   $("#fcard").innerHTML = `<span class="side">${side === "en" ? "英語" : "日本語"}</span>` +
     (side === "en" ? `<p class="fw">${esc(w.word)}</p>${spkBtn(w.word)}` : `<p class="fj">${esc(dispJa(w))}</p>`) +
-    (fc.flipped ? `<div>${tagsOf(w).map((t) => `<span class="tag">${esc(t)}</span>`).join(" ")}</div>${exHtml(w, ex)}` : "");
+    (fc.flipped ? `<div>${tagsOf(w).map((t) => `<span class="tag">${esc(t)}</span>`).join(" ")}</div>${cfg.cardex ? exHtml(w, ex) : ""}` : "");
 }
-function updateFavBtn() { const w = fc.items[fc.i]?.w; if (w && $("#favbtn")) $("#favbtn").textContent = w.fav ? "★ お気に入り済み(押すと外す)" : "☆ お気に入りに入れる"; }
+function updateFavBtn() { const w = fc.items[fc.i]?.w; if (w && $("#favbtn")) $("#favbtn").textContent = w.fav ? "★ お気に入り済み(押すと外す)" : "☆ お気に入りに入れる"; if ($("#exbtn")) $("#exbtn").textContent = cfg.cardex ? "例文: 表示中(押すと隠す)" : "例文: 非表示(押すと表示)"; }
 async function toggleCardFav() { const w = fc.items[fc.i]?.w; if (!w) return; await setFav(w, !w.fav); updateFavBtn(); }
 function flipCard() {
   if (!fc || fc.busy || !fc.items[fc.i]) return;
@@ -280,6 +280,7 @@ const onAct = (e) => {
   const a = t.dataset.act; if (!a) return;
   if (a === "next") next();
   if (a === "fav") toggleCardFav();
+  if (a === "ex") { cfg.cardex = !cfg.cardex; saveCfg(); paintCard(); updateFavBtn(); }
   if (a === "favall") Promise.all(fc.unknown.map((x) => setFav(x.w, true))).then((r) => { if (r.every(Boolean)) { $$("#v-result .star").forEach((b) => b.classList.add("on")); t.textContent = "お気に入りに入れました"; t.disabled = true; } });
   if (a === "idk") choose(null);
   if (a === "know") markCard(true);
