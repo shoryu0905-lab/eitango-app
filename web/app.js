@@ -78,6 +78,11 @@ const saveCfg = () => { try { localStorage.setItem("cfg", JSON.stringify(cfg)); 
 let tried = new Set(); // 取り直しを試した単語のid(この端末に保存)
 try { tried = new Set(JSON.parse(localStorage.getItem("tried") || "[]")); } catch {}
 const saveTried = () => { try { localStorage.setItem("tried", JSON.stringify([...tried])); } catch {} };
+let exTried = new Set(); // 例文の取得を試した単語のid(この端末に保存)
+try { exTried = new Set(JSON.parse(localStorage.getItem("exTried") || "[]")); } catch {}
+const saveExTried = () => { try { localStorage.setItem("exTried", JSON.stringify([...exTried])); } catch {} };
+const isNoEx = (w) => !(w.examples || []).length && !exTried.has(w.id);
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 const TABS = ["study", "book", "add"]; let curView = "study";
 // ---- 画面切り替え ----
@@ -138,6 +143,9 @@ function renderStudy() {
   const old = words.filter(isOld);
   $("#old-card").hidden = !old.length;
   $("#old-info").textContent = `品詞が未設定、意味が多すぎる、または「〜の過去形」のような説明だけの単語が${old.length}件あります。Weblioで取り直すと、品詞つき・意味3つまでに整います(手入力した単語は対象外です)。Weblioで見つからない単語は直らないので、入力欄に残ります。訳を付けて登録してください。`;
+  const noEx = words.filter(isNoEx);
+  $("#ex-card").hidden = !noEx.length;
+  $("#ex-info").textContent = `例文がない単語が${noEx.length}件あります。Weblioから例文だけを取得して付けます(意味や品詞は変えません)。見つからない単語は、そのままです。`;
   $("#migrate").hidden = hasSrs();
   const { dueL, fresh } = reviewPool();
   $("#rv-info").textContent = !words.length ? "追加タブから単語を登録してください。" : `復習の期限が来た単語 ${dueL.length}語 ・ 新しい単語 ${fresh.length}語`;
@@ -405,6 +413,10 @@ async function addWords(text, overwrite, useGroup = true) {
       error ? ng.push(e.word) : tagged++; continue;
     }
     let data = manualOf(e);
+    if (data) { // 自分の訳で登録する場合も、例文はWeblioから付ける(すでに例文がある単語の例文は消さない)
+      if (have && (have.examples || []).length) delete data.examples;
+      else { msg(`登録中… ${i + 1} / ${list.length}`); data.examples = await fetchExamples(e.word); await sleep(800); }
+    }
     if (!data) {
       msg(`登録中… ${i + 1} / ${list.length}`);
       const r = await sb.functions.invoke("weblio", { body: { word: e.word } });
@@ -552,3 +564,48 @@ async function deleteSelected() {
 $("#b-sel").onclick = startSel; $("#sel-done").onclick = endSel; $("#sel-del").onclick = deleteSelected;
 $("#sel-all").onclick = () => { lastVisible.forEach((w) => sel.add(w.id)); renderBook(); updateSelBar(); };
 $("#sel-none").onclick = () => { sel.clear(); renderBook(); updateSelBar(); };
+// 絞り込み中(検索・グループ・章の選択)の単語のうち、お気に入りだけ/それ以外だけを選ぶ。今の選択は置き換える。閉じている章の単語も含む。
+function selWhere(pred, label) {
+  if (!hasSrs()) return msg("お気に入りを使うには、先にSQL(migration_002.sql)の実行が必要です。", 6000);
+  const ids = lastShown.filter(pred).map((w) => w.id);
+  sel.clear(); ids.forEach((id) => sel.add(id)); renderBook(); updateSelBar();
+  msg(`${label} ${ids.length}語を選択しました`, 4000);
+}
+$("#sel-fav").onclick = () => selWhere((w) => !!w.fav, "お気に入り");
+$("#sel-nofav").onclick = () => selWhere((w) => !w.fav, "お気に入り以外");
+
+// ---- 例文だけをWeblioから取得する(意味・品詞は変えない) ----
+async function fetchExamples(word) {
+  try {
+    const r = await sb.functions.invoke("weblio", { body: { word } });
+    return !r.error && !r.data?.error && Array.isArray(r.data?.examples) ? r.data.examples : [];
+  } catch { return []; }
+}
+$("#fill-ex").onclick = async () => {
+  const targets = words.filter(isNoEx); if (!targets.length) return;
+  $("#fill-ex").disabled = true; let ok = 0;
+  try {
+    for (const [i, w] of targets.entries()) {
+      msg(`例文を取得中… ${i + 1} / ${targets.length}`);
+      const ex = await fetchExamples(w.word);
+      if (ex.length) { const { error } = await sb.from("words").update({ examples: ex }).eq("id", w.id); if (!error) { w.examples = ex; ok++; } }
+      exTried.add(w.id); saveExTried(); // 見つからなかった単語も「試した」として、案内の数から外す
+      await sleep(800);
+    }
+  } finally { $("#fill-ex").disabled = false; }
+  msg(`例文を付けました(${ok}語)。見つからなかった単語は、そのままです。`, 6000); renderStudy(); renderBook();
+};
+
+// ---- 選択した単語と意味をコピー(1行1語「単語 意味」。追加タブの入力欄にそのまま貼れる形) ----
+async function copySelected() {
+  if (!sel.size) return msg("コピーする単語を選んでください。", 3000);
+  const order = new Map(lastShown.map((w, i) => [w.id, i])); // 単語帳に出ている順
+  const list = words.filter((w) => sel.has(w.id)).sort((a, b) => (order.get(a.id) ?? 1e9) - (order.get(b.id) ?? 1e9));
+  const text = list.map((w) => `${w.word} ${sh(w)}`.trim()).join("\n");
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch {}
+  if (!ok) { try { const ta = document.createElement("textarea"); ta.value = text; ta.style.cssText = "position:fixed;opacity:0"; document.body.append(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, text.length); ok = document.execCommand("copy"); ta.remove(); } catch {} }
+  if (ok) return msg(`${list.length}語をコピーしました`, 4000);
+  $("#copy-text").value = text; $("#copydlg").showModal(); // 自動でコピーできないときは、長押しでコピーできるように表示する
+}
+$("#sel-copy").onclick = copySelected; $("#copy-close").onclick = () => $("#copydlg").close();

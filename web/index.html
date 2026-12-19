@@ -52,7 +52,7 @@ dialog{width:min(92vw,420px);border:1px solid var(--line);border-radius:14px;bac
 .seg{display:flex;margin-bottom:16px;border:1px solid var(--acc);border-radius:10px;overflow:hidden}.seg button{flex:1;min-height:48px;border:0;background:transparent;color:var(--acc);font-weight:700}.seg button.on{background:var(--acc);color:#fff}
 #selbar{position:fixed;left:0;right:0;bottom:calc(56px + env(safe-area-inset-bottom));z-index:9;background:var(--card);border-top:1px solid var(--line);padding:10px 16px}
 #selbar>*{max-width:560px;margin-left:auto;margin-right:auto}.sb-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
-body.selecting main{padding-bottom:calc(230px + env(safe-area-inset-bottom))}.selcb{width:24px;height:24px;flex:none}.bk li.sel{background:color-mix(in srgb,var(--acc) 12%,var(--card))}
+body.selecting main{padding-bottom:calc(260px + env(safe-area-inset-bottom))}.sb-mid{display:flex;gap:16px;flex-wrap:wrap;margin:0 0 6px}.selcb{width:24px;height:24px;flex:none}.bk li.sel{background:color-mix(in srgb,var(--acc) 12%,var(--card))}
 </style></head><body>
 <header><b>マイ単語帳クイズ</b><div class="who"><small id="who"></small><button class="link" id="logout" hidden>ログアウト</button></div></header>
 <p id="msg" role="status"></p>
@@ -113,13 +113,16 @@ body.selecting main{padding-bottom:calc(230px + env(safe-area-inset-bottom))}.se
     <button class="pri" id="add">追加する</button>
     <p class="hint" style="margin-top:12px">訳は同じ行に書いても(improve 改善する)、英語の次の行に日本語だけの行で書いても登録できます。「動詞：」「名詞：」など品詞を頭に付けられます。訳が無い単語はWeblioで調べます。登録済みの単語は、上書きにチェックしない限りスキップします。</p>
   </div>
-  <div class="card" id="old-card" hidden><h2>古い形式の単語を整える</h2><p class="hint" id="old-info"></p><button class="pri" id="refresh-old">Weblioで取り直す</button></div></section>
+  <div class="card" id="old-card" hidden><h2>古い形式の単語を整える</h2><p class="hint" id="old-info"></p><button class="pri" id="refresh-old">Weblioで取り直す</button></div>
+  <div class="card" id="ex-card" hidden><h2>例文がない単語に、例文を付ける</h2><p class="hint" id="ex-info"></p><button class="pri" id="fill-ex">Weblioから例文を取得する</button></div></section>
 </main>
 <dialog id="gdlg"><h2 id="g-title"></h2><div id="g-list"></div>
   <label for="g-new">新しいグループ名</label><input id="g-new" type="text" placeholder="例: 第3章">
   <div class="row" style="margin-top:16px"><button class="sec" id="g-cancel">キャンセル</button><button class="pri" id="g-save" style="margin-top:0">保存</button></div></dialog>
+<dialog id="copydlg"><h2>コピー用の文字</h2><p class="hint">自動でコピーできませんでした。下の文字を長押しして、コピーしてください。</p><textarea id="copy-text" readonly></textarea><button class="pri" id="copy-close">閉じる</button></dialog>
 <div id="selbar" hidden><div class="sb-top"><b id="sel-n">0件選択中</b><span><button class="link" id="sel-all">表示中をすべて選択</button> <button class="link" id="sel-none">解除</button></span></div>
+  <div class="sb-mid"><button class="link" id="sel-fav">★だけ選択</button><button class="link" id="sel-nofav">★以外を選択</button><button class="link" id="sel-copy">選択をコピー</button></div>
   <div class="row"><button class="sec" id="sel-done">完了</button><button class="pri" id="sel-del" style="margin-top:0;background:var(--ng)" disabled>選択した単語を削除</button></div></div>
 <nav id="tabs" hidden><button data-tab="study">学習</button><button data-tab="book">単語帳</button><button data-tab="add">追加</button></nav>
-<script type="module" src="app.js?v=20261219e"></script>
+<script type="module" src="app.js?v=20261219g"></script>
 </body></html>
