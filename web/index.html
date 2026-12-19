@@ -50,6 +50,9 @@ mark{background:none;color:var(--acc);font-weight:700;text-decoration:underline}
 dialog{width:min(92vw,420px);border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:16px}dialog::backdrop{background:rgba(0,0,0,.5)}
 .bk li.chh{display:flex;align-items:center;gap:8px;padding:10px 16px;background:color-mix(in srgb,var(--acc) 10%,var(--card))}.chtog{flex:1;text-align:left;border:0;background:none;color:var(--ink);font-weight:700;padding:4px 0}.chtog small{color:var(--sub);font-weight:400}
 .seg{display:flex;margin-bottom:16px;border:1px solid var(--acc);border-radius:10px;overflow:hidden}.seg button{flex:1;min-height:48px;border:0;background:transparent;color:var(--acc);font-weight:700}.seg button.on{background:var(--acc);color:#fff}
+#selbar{position:fixed;left:0;right:0;bottom:calc(56px + env(safe-area-inset-bottom));z-index:9;background:var(--card);border-top:1px solid var(--line);padding:10px 16px}
+#selbar>*{max-width:560px;margin-left:auto;margin-right:auto}.sb-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+body.selecting main{padding-bottom:calc(230px + env(safe-area-inset-bottom))}.selcb{width:24px;height:24px;flex:none}.bk li.sel{background:color-mix(in srgb,var(--acc) 12%,var(--card))}
 </style></head><body>
 <header><b>マイ単語帳クイズ</b><div class="who"><small id="who"></small><button class="link" id="logout" hidden>ログアウト</button></div></header>
 <p id="msg" role="status"></p>
@@ -97,6 +100,7 @@ dialog{width:min(92vw,420px);border:1px solid var(--line);border-radius:14px;bac
   <section id="v-book" hidden>
     <div class="row"><input id="b-q" type="text" placeholder="検索(英語・日本語)" aria-label="検索"><select id="b-sort" aria-label="並び替え"><option value="new">章ごと(登録順)</option><option value="latest">新しい順</option><option value="abc">アルファベット順</option><option value="weak">苦手順</option></select></div>
     <select id="b-group" aria-label="グループ" style="margin-top:8px"></select>
+    <button class="sec" id="b-sel" style="width:100%;margin-top:8px">選択して削除</button>
     <ul class="wl bk" id="list"></ul>
   </section>
   <section id="v-add" hidden><div class="card"><h2>単語を追加</h2>
@@ -114,6 +118,8 @@ dialog{width:min(92vw,420px);border:1px solid var(--line);border-radius:14px;bac
 <dialog id="gdlg"><h2 id="g-title"></h2><div id="g-list"></div>
   <label for="g-new">新しいグループ名</label><input id="g-new" type="text" placeholder="例: 第3章">
   <div class="row" style="margin-top:16px"><button class="sec" id="g-cancel">キャンセル</button><button class="pri" id="g-save" style="margin-top:0">保存</button></div></dialog>
+<div id="selbar" hidden><div class="sb-top"><b id="sel-n">0件選択中</b><span><button class="link" id="sel-all">表示中をすべて選択</button> <button class="link" id="sel-none">解除</button></span></div>
+  <div class="row"><button class="sec" id="sel-done">完了</button><button class="pri" id="sel-del" style="margin-top:0;background:var(--ng)" disabled>選択した単語を削除</button></div></div>
 <nav id="tabs" hidden><button data-tab="study">学習</button><button data-tab="book">単語帳</button><button data-tab="add">追加</button></nav>
-<script type="module" src="app.js?v=20261219c"></script>
+<script type="module" src="app.js?v=20261219e"></script>
 </body></html>
