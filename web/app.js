@@ -478,38 +478,140 @@ const colX = (arr, tol) => {
   const big = Math.max(...cl.map((k) => k.n));
   return (cl.find((k) => k.n >= Math.max(3, big * 0.3)) || cl[0]).x;
 };
-// 訳の整形: 文字間の空白を除き、頭の「〜」が「ー」に化けるのを直し、末尾のゴミを消す
-const fixJa = (t) => t.replace(/([\u3000-\u9fff\uff00-\uffef)）])\s+(?=[\u3000-\u9fff\uff00-\uffef(（])/g, "$1").replace(/([(（])\s+/g, "$1").replace(/\s+([)）])/g, "$1")
-  .replace(/^[ーｰ~∼～−–—]+/, "〜").replace(/[~∼～]/g, "〜").replace(/\s+[A-Za-z0-9|:;.,!_]+$/, "").trim();
-// OCRの行(位置つき)から「英単語 → 訳」の組を作る。左の列=英単語、その右(または下)の日本語=訳。例文の列は使わない。
-function rowsFromLines(lines, W) {
-  const L = lines.map((l) => ({ t: l.text.replace(/([\u3000-\u9fff\uff00-\uffef])\s+(?=[\u3000-\u9fff\uff00-\uffef])/g, "$1").replace(/\s+/g, " ").trim(), x: l.bbox.x0, y0: l.bbox.y0, y1: l.bbox.y1 })).filter((l) => l.t);
+const OCR_JA = "\u3000-\u9fff";
+const mkCanvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+// 前処理: 小さい画像の拡大、影・明るさのムラの除去、暗い画面の反転、傾き補正
+// ブラウザ・Node 共通で動く前処理。mk(w,h) は canvas を作る関数、img は drawImage できるもの
+function prep2(img, mk, opt = {}) {
+  const iw = img.width, ih = img.height;
+  // 1) 作業サイズ: 小さい画像は拡大(文字の高さを確保)、大きすぎる写真は縮小
+  let sc = 1; const longSide = Math.max(iw, ih);
+  if (longSide > 2400) sc = 2400 / longSide; else if (iw < 1500 && longSide < 1800) sc = Math.min(3, 1600 / iw);
+  let W = Math.max(1, Math.round(iw * sc)), H = Math.max(1, Math.round(ih * sc));
+  let c = mk(W, H), x = c.getContext("2d"); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, W, H);
+  let d = x.getImageData(0, 0, W, H), a = d.data, N = W * H;
+  // 2) グレー化
+  let g = new Float32Array(N);
+  for (let i = 0, p = 0; p < N; i += 4, p++) g[p] = 0.299 * a[i] + 0.587 * a[i + 1] + 0.114 * a[i + 2];
+  // 3) 暗い画面は反転(背景の中央値で判定)
+  const sample = []; for (let p = 0; p < N; p += 7) sample.push(g[p]); sample.sort((p, q) => p - q);
+  const med = sample[sample.length >> 1];
+  if (med < 120) for (let p = 0; p < N; p++) g[p] = 255 - g[p];
+  // 4) 背景(影・明るさのムラ)を推定して割る: 縮小→最大値フィルタ→拡大
+  const S = 8, sw = Math.max(2, Math.ceil(W / S)), sh = Math.max(2, Math.ceil(H / S));
+  let small = new Float32Array(sw * sh);
+  for (let yy = 0; yy < sh; yy++) for (let xx = 0; xx < sw; xx++) {
+    let m = 0; for (let dy = 0; dy < S; dy++) for (let dx = 0; dx < S; dx++) { const px = xx * S + dx, py = yy * S + dy; if (px < W && py < H) { const v = g[py * W + px]; if (v > m) m = v; } }
+    small[yy * sw + xx] = m;
+  }
+  const R = 3, dil = new Float32Array(sw * sh);
+  for (let yy = 0; yy < sh; yy++) for (let xx = 0; xx < sw; xx++) {
+    let m = 0; for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const px = xx + dx, py = yy + dy; if (px >= 0 && px < sw && py >= 0 && py < sh) { const v = small[py * sw + px]; if (v > m) m = v; } }
+    dil[yy * sw + xx] = m;
+  }
+  for (let p = 0; p < N; p++) {
+    const fx = Math.min(sw - 1.001, (p % W) / S), fy = Math.min(sh - 1.001, ((p / W) | 0) / S), x0 = fx | 0, y0 = fy | 0, tx = fx - x0, ty = fy - y0;
+    const bg = (dil[y0 * sw + x0] * (1 - tx) + dil[y0 * sw + x0 + 1] * tx) * (1 - ty) + (dil[(y0 + 1) * sw + x0] * (1 - tx) + dil[(y0 + 1) * sw + x0 + 1] * tx) * ty;
+    g[p] = Math.min(255, (g[p] / Math.max(40, bg)) * 255);
+  }
+  // 5) 傾き補正: 暗い点の行方向ヒストグラムの鋭さが最大になる角度を探す
+  let ang = 0;
+  if (opt.deskew !== false) {
+    const step = Math.max(1, Math.round(W / 700)), pts = [];
+    for (let yy = 0; yy < H; yy += step) for (let xx = 0; xx < W; xx += step) if (g[yy * W + xx] < 150) pts.push(xx - W / 2, yy - H / 2);
+    const score = (deg) => {
+      const t = (deg * Math.PI) / 180, cs = Math.cos(t), sn = Math.sin(t), bins = new Float32Array(Math.ceil(Math.hypot(W, H) / step) + 4), off = bins.length / 2;
+      for (let k = 0; k < pts.length; k += 2) { const yv = Math.round((pts[k + 1] * cs - pts[k] * sn) / step + off); if (yv >= 0 && yv < bins.length) bins[yv]++; }
+      let s = 0; for (let k = 1; k < bins.length; k++) { const df = bins[k] - bins[k - 1]; s += df * df; } return s;
+    };
+    if (pts.length > 400) {
+      let best = 0, bs = -1; for (let t = -10; t <= 10; t += 1) { const s = score(t); if (s > bs) { bs = s; best = t; } }
+      let b2 = best, s2 = bs; for (let t = best - 1; t <= best + 1; t += 0.25) { const s = score(t); if (s > s2) { s2 = s; b2 = t; } }
+      ang = Math.abs(b2) < 0.4 ? 0 : b2;
+    }
+  }
+  // 6) 濃さを整える(黒をしっかり黒に)→ 回転して白地に描く
+  let lo = 255; { const hist = new Uint32Array(256); for (let p = 0; p < N; p += 3) hist[Math.max(0, Math.min(255, g[p] | 0))]++; let acc = 0, tot = Math.ceil(N / 3); for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc > tot * 0.01) { lo = v; break; } } }
+  const hi = 235, rng = Math.max(60, hi - lo);
+  for (let i = 0, p = 0; p < N; i += 4, p++) { let v = ((g[p] - lo) / rng) * 255; v = v < 0 ? 0 : v > 255 ? 255 : v; a[i] = a[i + 1] = a[i + 2] = v; a[i + 3] = 255; }
+  x.putImageData(d, 0, 0);
+  if (ang) {
+    const t = (ang * Math.PI) / 180, nw = Math.round(Math.abs(W * Math.cos(t)) + Math.abs(H * Math.sin(t))), nh = Math.round(Math.abs(W * Math.sin(t)) + Math.abs(H * Math.cos(t)));
+    const r = mk(nw, nh), rx = r.getContext("2d"); rx.fillStyle = "#fff"; rx.fillRect(0, 0, nw, nh); rx.imageSmoothingEnabled = true; rx.translate(nw / 2, nh / 2); rx.rotate(-t); rx.drawImage(c, -W / 2, -H / 2); c = r;
+  }
+  c.__angle = ang; return c;
+}
+
+// 読み取り結果の整形(訳の頭の「〜」の補い、同じ行の並び順、取りこぼした行の読み直し)
+// 訳の整形(改良版)
+function fixJa2(t) {
+  t = t.replace(new RegExp(`([${OCR_JA}\\uff00-\\uffef)）])\\s+(?=[${OCR_JA}\\uff00-\\uffef(（])`, "g"), "$1").replace(/([(（])\s+/g, "$1").replace(/\s+([)）])/g, "$1");
+  t = t.replace(/[~∼～〰]/g, "〜").replace(/[…⋯]+|\.{2,}|・{2,}/g, "〜").replace(/(^|[、,・\s])[ーｰ−–—]+(?=[をにのがはでと])/g, "$1〜").replace(/^[ーｰ−–—]+/, "〜");
+  t = t.replace(/(^|、|\s)[へヘンんごてと]+(?=を)/g, "$1〜").replace(/(^|、|\s)[ヘンてと]{1,2}(?=[にがの][\u3400-\u9fff])/g, "$1〜");
+  t = t.replace(/〜[へヘンんごてと]+(?=を)/g, "〜");
+  t = t.replace(/\s*〜\s*/g, "〜").replace(/\s+[A-Za-z0-9|:;.,!_]+$/, "").replace(/^[|｜:;.,!_\s]+/, "").trim();
+  // 先頭が助詞(を・に・の…)で始まる訳は、「〜」が読み取れなかったものとして補う
+  // (「を」は語頭に来ない。「に・の・が・へ」は後ろに漢字が続くときだけ。「にぎやか」「がっかり」などは触らない)
+  const P = /(^|、)(を|の(?=まま|うち|ため|よう|ほか)|[にのがへ](?=[\u3400-\u9fff]))/g;
+  t = t.replace(P, "$1〜$2");
+  return t.replace(/[、,]+$/, "").trim();
+}
+function fixWord(w) {
+  w = w.replace(/[|｜]/g, "I").replace(/\s+/g, " ").replace(/^[-'’ ]+|[-'’ ]+$/g, "");
+  // 先頭だけ大文字になったものは小文字に戻す(全部大文字の略語は残す)
+  if (/^[A-Z][a-z' -]+$/.test(w)) w = w[0].toLowerCase() + w.slice(1);
+  return w;
+}
+function rowsFromLines2(lines, W) {
+  const L = lines.map((l) => ({ t: l.text.replace(new RegExp(`([${OCR_JA}\\uff00-\\uffef])\\s+(?=[${OCR_JA}\\uff00-\\uffef])`, "g"), "$1").replace(/\s+/g, " ").trim(), x: l.bbox.x0, x1: l.bbox.x1, y0: l.bbox.y0, y1: l.bbox.y1 })).filter((l) => l.t);
   const ens = L.filter((l) => !hasJa(l.t) && /^[A-Za-z][A-Za-z'’ -]+$/.test(l.t) && l.t.split(" ").length <= 4);
   const jas = L.filter((l) => hasJa(l.t) && !OCR_NOISE.test(l.t.replace(/\s/g, "")));
   if (!ens.length) return [];
-  const tol = W * 0.08, ex = colX(ens, tol), jx = colX(jas, tol);
-  const ws = ens.filter((l) => Math.abs(l.x - ex) < tol).sort((a, b) => a.y0 - b.y0), col = jas.filter((l) => Math.abs(l.x - jx) < tol);
+  const tol = W * 0.08, ex = colX(ens, tol);
+  const ws = ens.filter((l) => Math.abs(l.x - ex) < tol).sort((a, b) => a.y0 - b.y0);
   const lh = ws.map((l) => l.y1 - l.y0).sort((a, b) => a - b)[Math.floor(ws.length / 2)] || 30;
   return ws.map((w, i) => {
-    const top = w.y0 - lh * 1.3, bot = i + 1 < ws.length ? ws[i + 1].y0 - lh * 1.3 : Infinity; // 訳が単語より少し上に読み取られることがあるので余裕を持たせる
-    const ja = fixJa(col.filter((j) => j.y0 >= top && j.y0 < bot).sort((a, b) => a.y0 - b.y0 || a.x - b.x).map((j) => j.t).join(" "));
-    return { word: w.t.replace(/\s+/g, " "), ja };
+    const top = w.y0 - lh * 1.3, bot = i + 1 < ws.length ? ws[i + 1].y0 - lh * 1.3 : Infinity;
+    // この行の帯の中にある、単語より右の日本語を、左から横につながるものだけ取る(右の例文の列は間隔が空くので外れる)
+    const cand = jas.filter((j) => j.y0 >= top && j.y0 < bot && (j.x1 > w.x1 - lh || Math.abs(j.x - w.x) < lh * 2)).sort((a, b) => a.x - b.x);
+    const chain = []; let end = -Infinity;
+    for (const j of cand) { if (chain.length && j.x - end > lh * 3.2) break; chain.push(j); end = Math.max(end, j.x1); }
+    // 上から下へ並べ、高さがほぼ同じものは同じ行として左から右へ並べる(漢字は枠が少し高く出て順番が入れ替わるため)
+    const byY = chain.slice().sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1)), grp = [];
+    for (const j of byY) { const g = grp[grp.length - 1], cy = (j.y0 + j.y1) / 2; if (g && Math.abs(cy - g.cy) < lh * 0.6) g.items.push(j); else grp.push({ cy, items: [j] }); }
+    const ja = fixJa2(grp.map((g) => g.items.sort((a, b) => a.x - b.x).map((j) => j.t).join(" ")).join(" "));
+    const exLine = L.filter((l) => l.y0 >= top && l.y0 < bot && !jas.includes(l) && l !== w && l.x > w.x1 + lh * 2).sort((a, b) => a.x - b.x)[0];
+    return { word: fixWord(w.t), ja, _m: { wx1: w.x1, y0: w.y0, y1: w.y1, lh, start: chain.length ? Math.min(...chain.map((j) => j.x)) : null, end: chain.length ? end : null, exX: exLine ? exLine.x : null } };
   });
 }
+// 1回目で取りこぼした訳(空、または左側が欠けたもの)を、その行だけ切り出して読み直す
+async function refineRows(rows, worker, canvas, mk, SINGLE_LINE, W) {
+  const starts = rows.filter((r) => r._m.start != null).map((r) => ({ x: r._m.start }));
+  if (starts.length < 3) return rows;
+  const jx = colX(starts, W * 0.08);
+  for (const r of rows) {
+    const m = r._m, late = m.start != null && m.start > jx + m.lh * 2.5;
+    if (r.ja && !late) continue;
+    const sx = Math.max(0, Math.round(jx - m.lh * 0.8)), ex = Math.round(m.exX != null ? m.exX - m.lh * 0.6 : (m.end != null ? m.end + m.lh * 0.5 : W));
+    const sy = Math.max(0, Math.round(m.y0 - m.lh * 0.6)), sh = Math.round(m.y1 - m.y0 + m.lh * 1.2);
+    if (ex - sx < m.lh * 2 || sx < m.wx1 - m.lh) continue;
+    const k = Math.max(1, Math.min(2.5, 70 / Math.max(10, m.y1 - m.y0))), pad = 24;
+    const cc = mk(Math.round((ex - sx) * k) + pad * 2, Math.round(sh * k) + pad * 2), cx = cc.getContext("2d");
+    cx.fillStyle = "#fff"; cx.fillRect(0, 0, cc.width, cc.height); cx.imageSmoothingEnabled = true; cx.drawImage(canvas, sx, sy, ex - sx, sh, pad, pad, (ex - sx) * k, sh * k);
+    try {
+      const { data } = await worker.recognize(cc.toBuffer ? cc.toBuffer("image/png") : cc);
+      const t = fixJa2((data.text || "").replace(/\s+/g, " ").trim());
+      if (hasJa(t) && !OCR_NOISE.test(t.replace(/\s/g, "")) && t.length > r.ja.length) r.ja = t;
+    } catch {}
+  }
+  return rows;
+}
+
 let tessP = null;
 const loadTesseract = () => {
   if (!tessP) tessP = new Promise((ok, ng) => { if (window.Tesseract) return ok(); const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"; sc.onload = ok; sc.onerror = () => ng(new Error("load")); document.head.append(sc); });
   return tessP;
 };
-async function prepImage(file) { // 大きすぎる写真は縮小し、暗い画面(ダークモード)は色を反転して読みやすくする
-  const bmp = await createImageBitmap(file), sc = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
-  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
-  const x = c.getContext("2d"); x.drawImage(bmp, 0, 0, c.width, c.height);
-  const d = x.getImageData(0, 0, c.width, c.height), a = d.data; let sum = 0, n = 0;
-  for (let i = 0; i < a.length; i += 40) { sum += (a[i] + a[i + 1] + a[i + 2]) / 3; n++; }
-  if (sum / n < 110) { for (let i = 0; i < a.length; i += 4) { a[i] = 255 - a[i]; a[i + 1] = 255 - a[i + 1]; a[i + 2] = 255 - a[i + 2]; } x.putImageData(d, 0, 0); }
-  return c;
-}
 $("#ocr-file").onchange = async (e) => {
   const files = [...e.target.files]; e.target.value = ""; if (!files.length) return;
   let worker;
@@ -517,13 +619,22 @@ $("#ocr-file").onchange = async (e) => {
     msg("読み取りの準備中…(初回は日本語のデータを読み込むため、少し時間がかかります)");
     await loadTesseract();
     worker = await Tesseract.createWorker("eng+jpn", 1, { logger: (m) => { if (m.status === "recognizing text") msg(`読み取り中… ${Math.round(m.progress * 100)}%`); } });
-    await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.SPARSE_TEXT }); // 表や一覧のように、文字がばらばらに並ぶ画像向け
     const out = [];
-    for (const f of files) { const c = await prepImage(f); const { data } = await worker.recognize(c); out.push(...rowsFromLines(data.lines, c.width)); }
+    for (let k = 0; k < files.length; k++) {
+      const bmp = await createImageBitmap(files[k]), c = prep2(bmp, mkCanvas); try { bmp.close(); } catch {}
+      if (files.length > 1) msg(`${k + 1}/${files.length}枚目を読み取り中…`);
+      await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.SPARSE_TEXT }); // 表や一覧のように、文字がばらばらに並ぶ画像向け
+      const { data } = await worker.recognize(c);
+      let rows = rowsFromLines2(data.lines, c.width);
+      msg("読み取りの仕上げ中…");
+      await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.SINGLE_LINE });
+      rows = await refineRows(rows, worker, c, mkCanvas, null, c.width); // 取りこぼした訳だけ、その行を切り出して読み直す
+      out.push(...rows.map(({ word, ja }) => ({ word, ja })));
+    }
     const cur = $("#words").value.trim();
     $("#words").value = (cur ? cur + "\n" : "") + out.map((r) => (r.ja ? `${r.word} ${r.ja}` : r.word)).join("\n");
     msg(out.length ? `${out.length}語を読み取りました。内容を確認・修正して「追加する」を押してください。` : "単語を読み取れませんでした。文字がはっきり写った画像で、もう一度試してください。", 10000);
-  } catch { msg("読み取りに失敗しました。通信を確認して、もう一度試してください。", 8000); }
+  } catch (err) { console.error(err); msg("読み取りに失敗しました。通信を確認して、もう一度試してください。", 8000); }
   finally { try { await worker?.terminate(); } catch {} }
 };
 
