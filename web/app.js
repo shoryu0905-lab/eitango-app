@@ -48,7 +48,8 @@ const hl = (en, word) => { const e = esc(en), k = word.replace(/[.*+?^${}()|[\]\
 const pickEx = (w) => { const l = w.examples || [], re = new RegExp("\\b" + w.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"); return l.find((x) => re.test(x.en)) || l[0]; };
 const noListen = (t) => String(t || "").replace(/\s*発音を聞く\s*/g, " ").trim();
 const exHtml = (w, ex) => ex && ex.en ? `<div class="exb"><p class="exe">${hl(noListen(ex.en), w.word)}</p>${cleanSrc(noListen(ex.ja)) ? `<p class="exj">${esc(cleanSrc(noListen(ex.ja)))}</p>` : ""}</div>` : "";
-const msg = (t, ms) => { $("#msg").textContent = t || ""; clearTimeout(msg.t); if (ms) msg.t = setTimeout(() => ($("#msg").textContent = ""), ms); };
+const msg = (t, ms, keep) => { $("#msg").textContent = t || ""; clearTimeout(msg.t); msg.keep = !!(keep && t); if (ms) msg.t = setTimeout(() => ($("#msg").textContent = ""), ms); };
+document.addEventListener("keydown", () => { if (msg.keep) msg(""); }); // 残しておく表示は、キーボードを押したときと、下のタブを押したときだけ消す(タップやスクロールでは消さない)
 const say = (t) => { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "en-US"; speechSynthesis.speak(u); } catch {} };
 if (!SUPABASE_URL) msg("web/config.js に Supabase の URL と鍵を設定してください。");
 const sb = createClient(SUPABASE_URL || "http://localhost", SUPABASE_ANON_KEY || "x");
@@ -109,8 +110,19 @@ sb.auth.onAuthStateChange((_e, s) => {
   loadedFor = s ? s.user.id : null;
   if (s) refresh(true);
 });
+// Supabaseは1回に1000行までしか返さないので、1000行ずつ最後まで取得する
+async function fetchAllWords() {
+  const all = [], SIZE = 1000;
+  for (let from = 0; ; from += SIZE) {
+    const { data, error } = await sb.from("words").select("*").order("created_at", { ascending: false }).order("id", { ascending: false }).range(from, from + SIZE - 1);
+    if (error) return { data: null, error };
+    all.push(...data);
+    if (data.length < SIZE) break;
+  }
+  return { data: all, error: null };
+}
 async function loadWords() {
-  const { data, error } = await sb.from("words").select("*").order("created_at", { ascending: false });
+  const { data, error } = await fetchAllWords();
   if (error) { msg(error.message); return false; }
   words = data; lastFetch = Date.now(); assignChapters(); renderStudy(); renderBook(); return true;
 }
@@ -407,35 +419,44 @@ async function addWords(text, overwrite, useGroup = true) {
   let ok = 0, skip = 0, tagged = 0; const ng = [...bad], skipEx = new Set();
   let netErr = false;
   $("#add").disabled = $("#refresh-old").disabled = true;
-  try { for (const [i, e] of list.entries()) {
+  let started = 0, stop = false;
+  const one = async (e) => {
+    const n = ++started;
     const have = words.find((w) => w.word.toLowerCase() === e.word);
     const tags = grp ? [...new Set([...(have?.tags || []), grp])] : null;
     if (have && !overwrite) { // 登録済み:グループが指定されていれば、グループだけ追加する
-      if (!grp) { skip++; continue; }
+      if (!grp) { skip++; return; }
       const { error } = await sb.from("words").update({ tags }).eq("id", have.id);
-      error ? ng.push(e.word) : tagged++; continue;
+      error ? ng.push(e.word) : tagged++; return;
     }
     let data = manualOf(e);
     if (data) { // 自分の訳で登録する場合も、例文はWeblioから付ける(すでに例文がある単語の例文は消さない)
       if (have && (have.examples || []).length) delete data.examples;
-      else if (cfg.addex) { msg(`登録中… ${i + 1} / ${list.length}`); data.examples = await fetchExamples(e.word); await sleep(800); }
+      else if (cfg.addex) { msg(`登録中… ${n} / ${list.length}`); data.examples = await fetchExamples(e.word); await sleep(800); }
       else if (have) delete data.examples; // 例文を付けない設定:すでにある単語の例文には触らない
     }
     if (!data) {
-      msg(`登録中… ${i + 1} / ${list.length}`);
+      msg(`登録中… ${n} / ${list.length}`);
       const r = await sb.functions.invoke("weblio", { body: { word: e.word } });
-      if (r.error || r.data?.error) { ng.push(e.word); continue; }
+      if (r.error || r.data?.error) { ng.push(e.word); return; }
       data = r.data.pos ? r.data : { ...r.data, pos: inferPos({ short: r.data.short }) }; await new Promise((done) => setTimeout(done, 800));
       if (!cfg.addex) { if (have) { const { examples, ...rest } = data; data = rest; } else data = { ...data, examples: [] }; } // 例文を付けない設定
     }
     if (tags) data = { ...data, tags };
     const { error } = have ? await sb.from("words").update(data).eq("id", have.id) : await sb.from("words").insert({ word: e.word, ...data });
     error ? ng.push(e.word) : (ok++, !cfg.addex && !have && skipEx.add(e.word));
-  } } catch { netErr = true; } finally { $("#add").disabled = $("#refresh-old").disabled = false; }
+  };
+  const POOL = 2; // 同時に調べるのは2語まで
+  try {
+    const q = [...list];
+    await Promise.all(Array.from({ length: Math.min(POOL, q.length) }, async () => {
+      while (q.length && !stop) { const e = q.shift(); try { await one(e); } catch (err) { netErr = true; stop = true; } }
+    }));
+  } catch { netErr = true; } finally { $("#add").disabled = $("#refresh-old").disabled = false; }
   const parts = [ok && `登録完了(${ok}件)`, tagged && `グループに追加 ${tagged}件`, ng.length && `登録できなかった${ng.length}件は入力欄に残しました`, netErr && "通信エラーで途中までです。もう一度押してください"].filter(Boolean);
-  msg(parts.length ? parts.join(" ・ ") : skip ? "新しく登録する単語はありませんでした(登録済み)" : "", 5000);
+  msg(parts.length ? parts.join(" ・ ") : skip ? "新しく登録する単語はありませんでした(登録済み)" : "", 0, true);
   $("#words").value = ng.join("\n");
-  const { data } = await sb.from("words").select("*").order("created_at", { ascending: false });
+  const { data } = await fetchAllWords();
   if (data) words = data;
   if (skipEx.size) { words.filter((w) => skipEx.has(w.word.toLowerCase()) && !(w.examples || []).length).forEach((w) => exTried.add(w.id)); saveExTried(); } // 例文なしで登録した単語は、「例文を付ける」の案内に出さない
   assignChapters(); renderStudy(); renderBook();
