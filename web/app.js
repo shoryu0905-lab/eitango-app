@@ -420,8 +420,10 @@ async function addWords(text, overwrite, useGroup = true) {
   let netErr = false;
   $("#add").disabled = $("#refresh-old").disabled = true;
   let started = 0, stop = false;
+  if (list.length) msg(`登録中… 0 / ${list.length}`);
   const one = async (e) => {
     const n = ++started;
+    msg(`登録中… ${n} / ${list.length}`); // 例文なし・訳つきの登録でも、必ず進み具合を出す
     const have = words.find((w) => w.word.toLowerCase() === e.word);
     const tags = grp ? [...new Set([...(have?.tags || []), grp])] : null;
     if (have && !overwrite) { // 登録済み:グループが指定されていれば、グループだけ追加する
