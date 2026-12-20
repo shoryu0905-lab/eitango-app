@@ -457,7 +457,7 @@ const colX = (arr, tol) => {
   const big = Math.max(...cl.map((k) => k.n));
   return (cl.find((k) => k.n >= Math.max(3, big * 0.3)) || cl[0]).x;
 };
-const JA = "\u3000-\u9fff";
+const OCR_JA = "\u3000-\u9fff";
 const mkCanvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
 // 前処理: 小さい画像の拡大、影・明るさのムラの除去、暗い画面の反転、傾き補正
 // ブラウザ・Node 共通で動く前処理。mk(w,h) は canvas を作る関数、img は drawImage できるもの
@@ -524,7 +524,7 @@ function prep2(img, mk, opt = {}) {
 // 読み取り結果の整形(訳の頭の「〜」の補い、同じ行の並び順、取りこぼした行の読み直し)
 // 訳の整形(改良版)
 function fixJa2(t) {
-  t = t.replace(new RegExp(`([${JA}\\uff00-\\uffef)）])\\s+(?=[${JA}\\uff00-\\uffef(（])`, "g"), "$1").replace(/([(（])\s+/g, "$1").replace(/\s+([)）])/g, "$1");
+  t = t.replace(new RegExp(`([${OCR_JA}\\uff00-\\uffef)）])\\s+(?=[${OCR_JA}\\uff00-\\uffef(（])`, "g"), "$1").replace(/([(（])\s+/g, "$1").replace(/\s+([)）])/g, "$1");
   t = t.replace(/[~∼～〰]/g, "〜").replace(/[…⋯]+|\.{2,}|・{2,}/g, "〜").replace(/(^|[、,・\s])[ーｰ−–—]+(?=[をにのがはでと])/g, "$1〜").replace(/^[ーｰ−–—]+/, "〜");
   t = t.replace(/(^|、|\s)[へヘンんご](?=を)/g, "$1〜");
   t = t.replace(/〜[へヘンんご](?=を)/g, "〜");
@@ -542,7 +542,7 @@ function fixWord(w) {
   return w;
 }
 function rowsFromLines2(lines, W) {
-  const L = lines.map((l) => ({ t: l.text.replace(new RegExp(`([${JA}\\uff00-\\uffef])\\s+(?=[${JA}\\uff00-\\uffef])`, "g"), "$1").replace(/\s+/g, " ").trim(), x: l.bbox.x0, x1: l.bbox.x1, y0: l.bbox.y0, y1: l.bbox.y1 })).filter((l) => l.t);
+  const L = lines.map((l) => ({ t: l.text.replace(new RegExp(`([${OCR_JA}\\uff00-\\uffef])\\s+(?=[${OCR_JA}\\uff00-\\uffef])`, "g"), "$1").replace(/\s+/g, " ").trim(), x: l.bbox.x0, x1: l.bbox.x1, y0: l.bbox.y0, y1: l.bbox.y1 })).filter((l) => l.t);
   const ens = L.filter((l) => !hasJa(l.t) && /^[A-Za-z][A-Za-z'’ -]+$/.test(l.t) && l.t.split(" ").length <= 4);
   const jas = L.filter((l) => hasJa(l.t) && !OCR_NOISE.test(l.t.replace(/\s/g, "")));
   if (!ens.length) return [];
